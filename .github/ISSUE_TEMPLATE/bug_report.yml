@@ -8,11 +8,32 @@ body:
         **Never paste your API key**, account number, MPAN, address or bill amounts here: this
         repository is public. Blur them in screenshots. If your key was ever shown anywhere,
         revoke it in your Octopus account under *Personal details → API access*.
+  - type: input
+    id: version
+    attributes:
+      label: EMT-Lite version
+      description: At the bottom of the page, for example v2026.11.10.
+      placeholder: v2026.11.10
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Electric Bills
+        - Electric Heatmap
+        - Gas Heatmap
+        - Signing in
+        - Somewhere else
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
       label: What happened, and what did you expect?
-      description: Which view (Bills or Heatmap), which period or day, and what looks wrong.
+      description: Which period or day, and what looks wrong. A screenshot helps; blur any amounts.
     validations:
       required: true
   - type: input

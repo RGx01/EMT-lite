@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.11.11] — 2026-11-29
+
+- *Report a problem or suggest a change*, in the footer, now opens the forms for a new issue, and the
+  problem form asks for the version and which tab.
+
 ## [2026.11.10] — 2026-11-28
 
 - On an Intelligent Octopus Go smart-meter-breakdown tariff, each day's figures now show the House and
@@ -102,7 +107,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.11.10...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.11.11...dev
+[2026.11.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.11
 [2026.11.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.10
 [2026.11.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.9
 [2026.11.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.8
