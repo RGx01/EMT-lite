@@ -11,6 +11,9 @@ can be explained.
 
 ## [Unreleased]
 
+- *Report a problem or suggest a change*, in the footer, now opens the forms for a new issue, and the
+  problem form asks for the version and which tab.
+
 ## [2026.11.10] — 2026-11-28
 
 - On an Intelligent Octopus Go smart-meter-breakdown tariff, each day's figures now show the House and
