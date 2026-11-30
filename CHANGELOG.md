@@ -11,6 +11,13 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.11.12] — 2026-11-30
+
+- **A bill spanning the clocks going back or forward shows one standing charge line, not three.**
+  Octopus spreads that week's standing charge over its extra (or missing) hour, so its days added up
+  to a little under or over the daily rate, and the card listed them as different rates. Each day is
+  now the tariff's daily rate. The standing charge total and the bill do not change.
+
 ## [2026.11.11] — 2026-11-29
 
 - *Report a problem or suggest a change*, in the footer, now opens the forms for a new issue, and the
@@ -107,7 +114,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.11.11...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.11.12...dev
+[2026.11.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.12
 [2026.11.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.11
 [2026.11.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.10
 [2026.11.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.9
