@@ -84,6 +84,47 @@ function halfHoursOf(k) {
   return Math.round((midnight(addDays(k, 1)) - midnight(k)) / HALF_HOUR);
 }
 
+/** The one standing-charge share every half-hour of day `k` carries (a repeated half-hour's
+ *  merged reading counts once per reading), or null: a day missing any, or with uneven shares. */
+function evenShare(imp, k) {
+  const day = imp.get(k);
+  if (!day) return null;
+  let p = null, n = 0;
+  for (const iv of day.values()) {
+    if (iv.standingExc == null) return null;
+    const starts = iv.starts?.length || 1;
+    const q = iv.standingExc / starts;
+    if (p == null) p = q;
+    else if (Math.abs(q - p) > 5e-5) return null;
+    n += starts;
+  }
+  return n === halfHoursOf(k) ? p : null;
+}
+
+/**
+ * Octopus spreads a stretch of days' standing charge evenly over the stretch's half-hours. Over a
+ * week with a clock change (50 or 46 half-hours on one day) each day then sums to a little less or
+ * more than the daily rate (at 50p a day, the week of 25 Oct 2026 carries 350p / 338 a
+ * half-hour: 49.70p a day and 51.78p on the 25th), though the stretch sums to days × rate. Is day `k` in such a
+ * stretch, at `rate`? The stretch is the run of days around `k` carrying the same even share; it
+ * must hold a clock change and sum, over its half-hours, to its days × rate within rounding.
+ */
+function spreadOverClockChange(imp, k, rate) {
+  const p = evenShare(imp, k);
+  if (p == null) return false;
+  const same = (d) => { const q = evenShare(imp, d); return q != null && Math.abs(q - p) <= 5e-5; };
+  let from = k, to = k;
+  while (same(addDays(from, -1))) from = addDays(from, -1);
+  while (same(addDays(to, 1))) to = addDays(to, 1);
+  let days = 0, hh = 0, clock = false;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const n = halfHoursOf(d);
+    days++; hh += n;
+    if (n !== 48) clock = true;
+  }
+  return clock && Math.abs(p * hh - rate * days) <= hh * 0.005 + 1e-9;
+}
+
 /**
  * Summarise [period.start, period.end). `imp` / `exp` are byDay() maps (exp may be null);
  * `impCover` / `expCover` as slotState's `cover`. `opts`:
@@ -198,13 +239,15 @@ export function summarise(period, imp, impCover, exp = null, expCover = null, va
   if (!s.split) s.unsplitSlots = 0;        // not a split tariff: nothing is waiting for one
   // The standing charge is a DAILY charge; Octopus spreads it over the half-hours, rounding each
   // share (1.04p of a 50.05p day). A finished day with only some half-hours carrying it is scaled
-  // to the whole day; a day within rounding of the tariff's daily rate is that rate. A real price
-  // change (far from the tariff's current figure) keeps the half-hours' sum.
+  // to the whole day; a day within rounding of the tariff's daily rate is that rate, and so is a
+  // day of a stretch Octopus spread evenly over a clock change (spreadOverClockChange). A real
+  // price change (far from the tariff's current figure) keeps the half-hours' sum.
   for (const [k, sd] of Object.entries(s.standingDays)) {
     const all = halfHoursOf(k);
     if (k < today && sd.n > 0 && sd.n < all) sd.exc = sd.exc * all / sd.n;
     const rate = Number(opts.standingRate?.(k));
-    if (k < today && rate > 0 && Math.abs(sd.exc - rate) <= all * 0.005 + 1e-9) sd.exc = rate;
+    if (k < today && rate > 0 && (Math.abs(sd.exc - rate) <= all * 0.005 + 1e-9
+      || spreadOverClockChange(imp, k, rate))) sd.exc = rate;
     s.standing += sd.exc * (1 + sd.vat);
   }
   s.total = s.energy + s.standing;

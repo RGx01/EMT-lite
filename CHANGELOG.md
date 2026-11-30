@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **A bill spanning the clocks going back or forward shows one standing charge line, not three.**
+  Octopus spreads that week's standing charge over its extra (or missing) hour, so its days added up
+  to a little under or over the daily rate, and the card listed them as different rates. Each day is
+  now the tariff's daily rate. The standing charge total and the bill do not change.
+
 ## [2026.11.11] — 2026-11-29
 
 - *Report a problem or suggest a change*, in the footer, now opens the forms for a new issue, and the
