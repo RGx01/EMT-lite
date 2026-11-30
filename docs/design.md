@@ -237,6 +237,12 @@ What EMT learned the hard way, which EMT-Lite starts with:
     is scaled up to the whole day.
   - A day within rounding of the tariff's daily rate (`preVatStandingCharge` of the agreement in
     force) is that rate.
+  - Over a clock change (30 Nov 2026), Octopus spreads a stretch of days' charge evenly over the
+    stretch's half-hours. On one real account, the week of 25 Oct 2026 (7 days, 338 half-hours)
+    carried the same share in every half-hour, so each day summed to a little under the daily rate
+    and the 50-half-hour day to a little over it, and the card showed three rates for one. A day of a run
+    of days with the same even share, holding a clock change, whose half-hours sum to its days ×
+    the tariff's rate within rounding, is that rate (`spreadOverClockChange`).
   - A day far from it is a real price change, and keeps the half-hours' sum.
   - Today is left as it is.
 - **Half-hours Octopus never costed** (26 Nov 2026), even after the day / month / noon-to-noon

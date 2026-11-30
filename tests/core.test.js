@@ -1336,3 +1336,40 @@ describe('the day chart hover', () => {
     expect(hoverLabel({ label: 'Import peak', yAxisID: 'kwh' }, 0, null)).toBe(null);
   });
 });
+
+describe('standing charge spread over a clock change', () => {
+  // Fictional: a 50p/day standing charge. Octopus spreads the week of 25 Oct 2026 (clocks back:
+  // 7 days, 338 half-hours) evenly, 350p / 338 a half-hour, so each of its days sums to 49.70p
+  // and the 25th to 51.78p. The days either side carry 50p / 48.
+  const RATE = 50;
+  const ivs = (from, to, share) => {
+    const out = [];
+    for (let t = midnight(from); t < midnight(to); t += HALF_HOUR) {
+      out.push({ start: t, kwh: 0.1, costExc: 1, standingExc: share, offPeak: false, split: null });
+    }
+    return out;
+  };
+  const cover = { from: '2026-01-01', last: midnight('2026-11-03'), now: midnight('2026-11-20') };
+  const period = { start: '2026-10-22', end: '2026-11-03' };
+  const opts = (rate) => ({ standingRate: () => rate });
+  it('each day of the stretch is the daily rate: one standing line', () => {
+    const imp = byDay([...ivs('2026-10-22', '2026-10-25', RATE / 48), ...ivs('2026-10-25', '2026-11-01', 7 * RATE / 338),
+      ...ivs('2026-11-01', '2026-11-03', RATE / 48)]);
+    const s = summarise(period, imp, cover, null, null, vatRate, opts(RATE));
+    expect(s.bill.standing).toEqual([{ days: 12, rateExc: RATE, exc: 600 }]);
+    expect(s.standingDays['2026-10-25'].exc).toBe(RATE);
+  });
+  it('guard: a stretch that does not sum to the rate keeps its days (a price the tariff no longer shows)', () => {
+    const imp = byDay([...ivs('2026-10-22', '2026-10-25', RATE / 48), ...ivs('2026-10-25', '2026-11-01', 7 * 47 / 338),
+      ...ivs('2026-11-01', '2026-11-03', RATE / 48)]);
+    const s = summarise(period, imp, cover, null, null, vatRate, opts(RATE));
+    expect(s.bill.standing.map((g) => g.days).sort()).toEqual([1, 5, 6]);
+  });
+  it('guard: an even share away from the rate with no clock change keeps its days', () => {
+    const imp = byDay(ivs('2026-11-02', '2026-11-09', 47 / 48));
+    const s = summarise({ start: '2026-11-02', end: '2026-11-09' }, imp, cover, null, null, vatRate, opts(RATE));
+    expect(s.bill.standing).toHaveLength(1);
+    expect(s.bill.standing[0].days).toBe(7);
+    expect(s.bill.standing[0].rateExc).toBeCloseTo(47);
+  });
+});
