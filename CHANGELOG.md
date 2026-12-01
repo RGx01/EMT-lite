@@ -11,6 +11,9 @@ can be explained.
 
 ## [Unreleased]
 
+- **The heatmaps fit a phone's screen.** Each month's grid narrows its half-hours to the width there
+  is, rather than scrolling sideways; on a wide screen it is as before.
+
 ## [2026.12.0] — 2026-12-01
 
 - **The heatmaps' status line and colour key stay at the top as you scroll**, under the page's bar, as

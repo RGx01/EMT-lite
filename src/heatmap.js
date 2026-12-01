@@ -174,11 +174,19 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
   tip.hidden = true;
   root.append(tip);
 
+  // The grid fits the card: 16px cells on a wide screen; on a phone, narrower cells (rows no shorter
+  // than 10px, so the day numbers still read) and a shorter day bar, so a month needs no sideways scroll.
+  const room = root.clientWidth - 26;                 // the month card's padding and border
+  const totW = room > 0 && room < 700 ? 60 : TOTAL_W;
+  const fit = room > 0 ? (room - LEFT - PAD - totW - PAD) / 48 - GAP : CELL;
+  const CW = Math.max(3, Math.min(CELL, fit)), CH = Math.max(10, CW);
+  const every = CW + GAP < 8 ? 8 : 4;                 // an hour label every 2 or 4 hours
+  const dayFont = CH < 14 ? 9 : 10;
   const anyNeg = mn < 0;
   for (const { month, rows } of [...grids].reverse()) {
     const { y, m } = parseKey(month.start);
-    const W = LEFT + 48 * (CELL + GAP) + PAD + TOTAL_W + PAD;
-    const H = TOP + rows.length * (CELL + GAP) + PAD;
+    const W = Math.ceil(LEFT + 48 * (CW + GAP) + PAD + totW + PAD);
+    const H = TOP + rows.length * (CH + GAP) + PAD;
     const wrap = document.createElement('section');
     wrap.className = 'hm-month';
     const h = document.createElement('h3');
@@ -198,55 +206,55 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     ctx.scale(dpr, dpr);
     ctx.font = '10px system-ui, sans-serif';
     ctx.fillStyle = axis();
-    for (let s = 0; s < 48; s += 4) {
+    for (let s = 0; s < 48; s += every) {
       ctx.save();
-      ctx.translate(LEFT + s * (CELL + GAP) + CELL / 2, TOP - 6);
+      ctx.translate(LEFT + s * (CW + GAP) + CW / 2, TOP - 6);
       ctx.rotate(-Math.PI / 4);
       ctx.fillText(fmtSlot(s), 0, 0);
       ctx.restore();
     }
-    const totX = LEFT + 48 * (CELL + GAP) + PAD;
-    const zeroX = anyNeg ? totX + TOTAL_W / 2 : totX;
-    const barScale = maxAbsDay > 0 ? (anyNeg ? TOTAL_W / 2 : TOTAL_W) / maxAbsDay : 0;
+    const totX = LEFT + 48 * (CW + GAP) + PAD;
+    const zeroX = anyNeg ? totX + totW / 2 : totX;
+    const barScale = maxAbsDay > 0 ? (anyNeg ? totW / 2 : totW) / maxAbsDay : 0;
     ctx.fillText(exp || unit === 'kWh' && what === 'import' ? `Net ${unit}/day` : `${unit}/day`, totX, TOP - 8);
 
     let missImp = 0, missExp = 0;
     const hit = [], bars = [];
     rows.forEach((r, row) => {
-      const yy = TOP + row * (CELL + GAP);
+      const yy = TOP + row * (CH + GAP);
       bars.push({ y: yy, text: dayBarText(r.k, daySummary(r.cells), !!exp, unit, what) });
       const dow = new Date(`${r.k}T12:00:00Z`).getUTCDay();
       const weekend = dow === 0 || dow === 6;
       ctx.fillStyle = weekend ? (dark() ? '#e8eaf0' : '#1d2130') : axis();
-      ctx.font = `${weekend ? '600 ' : ''}10px system-ui, sans-serif`;
+      ctx.font = `${weekend ? '600 ' : ''}${dayFont}px system-ui, sans-serif`;
       ctx.textAlign = 'right';
-      ctx.fillText(String(parseKey(r.k).d), LEFT - 6, yy + CELL - 4);
+      ctx.fillText(String(parseKey(r.k).d), LEFT - 6, yy + CH - (CH < 14 ? 2 : 4));
       ctx.textAlign = 'left';
       ctx.font = '10px system-ui, sans-serif';
       r.cells.forEach((c, s) => {
         if (!c) return;
-        const xx = LEFT + s * (CELL + GAP);
+        const xx = LEFT + s * (CW + GAP);
         if (c.impSt === 'missing' || c.impSt === 'partial') missImp++;
         if (c.expSt === 'missing' || c.expSt === 'partial') missExp++;
         if (c.value != null) {
           ctx.fillStyle = paint(stops, mn, mx, c.value);
-          ctx.fillRect(xx, yy, CELL, CELL);
+          ctx.fillRect(xx, yy, CW, CH);
         }
         if (c.hatch) {
           ctx.fillStyle = hatch(ctx, c.hatch);
-          ctx.fillRect(xx, yy, CELL, CELL);
+          ctx.fillRect(xx, yy, CW, CH);
         }
         hit.push({ k: r.k, s, c, x: xx, y: yy });
       });
       if (r.total != null && barScale) {
         const w = r.total * barScale;
         ctx.fillStyle = r.total >= 0 ? (dark() ? '#e0794a' : '#d9622b') : (dark() ? '#45b37a' : '#2e9e5b');
-        ctx.fillRect(w >= 0 ? zeroX : zeroX + w, yy + 2, Math.abs(w), CELL - 4);
+        ctx.fillRect(w >= 0 ? zeroX : zeroX + w, yy + 2, Math.abs(w), CH - 4);
       }
     });
     if (anyNeg) {
       ctx.fillStyle = axis();
-      ctx.fillRect(zeroX, TOP - 2, 1, rows.length * (CELL + GAP));
+      ctx.fillRect(zeroX, TOP - 2, 1, rows.length * (CH + GAP));
     }
     const parts = [];
     if (missImp) parts.push(`${missImp} ${what}`);
@@ -265,11 +273,11 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
         tip.style.top = `${ev.pageY + 12}px`;
       };
       // the day's net bar: anywhere across its column, so a short bar is easy to find
-      if (px >= totX && px < totX + TOTAL_W) {
-        const bar = bars.find((z) => py >= z.y && py < z.y + CELL + GAP);
+      if (px >= totX && px < totX + totW) {
+        const bar = bars.find((z) => py >= z.y && py < z.y + CH + GAP);
         if (bar) { show(bar.text); return; }
       }
-      const q = hit.find((z) => px >= z.x && px < z.x + CELL && py >= z.y && py < z.y + CELL);
+      const q = hit.find((z) => px >= z.x && px < z.x + CW + GAP && py >= z.y && py < z.y + CH + GAP);
       if (!q) { tip.hidden = true; return; }
       const { c } = q;
       const say = (st, v) => (st === 'present' ? kwh(v) : st === 'partial' ? `${kwh(v)}, one of the hour's two readings missing (clocks back)` : st === 'missing' ? 'missing' : st === 'pending' ? 'not in yet'
