@@ -11,6 +11,16 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.0] — 2026-12-01
+
+- **The heatmaps' status line and colour key stay at the top as you scroll**, under the page's bar, as
+  the Bills tab's bar does.
+- **Load 12 more months goes away when there is nothing older.** Octopus keeps half-hours only so
+  far back (about two years on one account, not a fixed 12 months), so once a batch comes back with no
+  readings, or reaches back past your first agreement, the button is hidden and the status says so.
+  Each press asks for the month just older first, and stops there when it is empty, so the last press
+  does not fetch, or show, a year of empty months.
+
 ## [2026.11.12] — 2026-11-30
 
 - **A bill spanning the clocks going back or forward shows one standing charge line, not three.**
@@ -114,7 +124,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.11.12...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.0...dev
+[2026.12.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.0
 [2026.11.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.12
 [2026.11.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.11
 [2026.11.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.10

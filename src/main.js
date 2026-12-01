@@ -40,7 +40,10 @@ function setTab(t) {
   tab = t;
   for (const b of document.querySelectorAll('#tabs .tab')) b.classList.toggle('active', b.dataset.tab === t);
   $('view-bills').hidden = t !== 'bills';
-  $('view-heatmap').hidden = t !== 'heatmap' && t !== 'gas';   // both heatmaps draw in one place
+  const heat = t === 'heatmap' || t === 'gas';
+  $('view-heatmap').hidden = !heat;   // both heatmaps draw in one place
+  // on a heatmap the status line rides in the sticky header with the legend
+  if (heat) $('hm-head').prepend($('status')); else $('account-pick').before($('status'));
   redraw();
 }
 
@@ -58,13 +61,14 @@ function redraw() {
         renderHeatmap($('heatmap'), {
           months: data.shownMonths().reverse(),
           imp: data.gasDays, impCover: data.gasCover, exp: null, expCover: null,
-          unit: data.gasUnit, what: 'gas',
+          unit: data.gasUnit, what: 'gas', legendInto: $('hm-legend'),
         });
       } else {
         renderHeatmap($('heatmap'), {
           months: data.shownMonths().reverse(),
           imp: data.impDays, impCover: data.impCover,
           exp: data.info.export ? data.expDays : null, expCover: data.info.export ? data.expCover : null,
+          legendInto: $('hm-legend'),
         });
       }
     }
@@ -107,6 +111,7 @@ function resetPage() {
   $('who').textContent = '';
   $('signin').hidden = false;
   $('heatmap').replaceChildren();
+  $('hm-legend').replaceChildren();
   $('view-bills').replaceChildren();
 }
 
@@ -162,9 +167,9 @@ const MONTHS_AT_ONCE = 3;
 const REFRESH_AFTER_MS = 3600000;
 let fetchedAt = 0, loading = false;
 
-async function loadMonths(months) {
+async function loadMonths(months, more = false) {
   loading = true;
-  try { await loadMonthsNow(months); } finally { loading = false; fetchedAt = Date.now(); }
+  try { return await loadMonthsNow(months, more); } finally { loading = false; fetchedAt = Date.now(); }
 }
 
 async function refreshRecent() {
@@ -185,7 +190,8 @@ async function refreshRecent() {
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRecent(); });
 
-async function loadMonthsNow(months) {
+/** Load `months`; `more` when the button asked, so an empty batch says Octopus has nothing older. */
+async function loadMonthsNow(months, more = false) {
   $('more').hidden = true;
   const todo = months.filter((m) => !data.loaded.includes(m.start));
   let next = 0, done = 0, fromDevice = 0, failed = null;
@@ -207,11 +213,15 @@ async function loadMonthsNow(months) {
   };
   await Promise.all(Array.from({ length: Math.min(MONTHS_AT_ONCE, todo.length) }, worker));
   if (data !== mine) return;                  // signed out meanwhile
-  if (failed) { status(`Stopped: ${failed.message}`); return; }
+  if (failed) { status(`Stopped: ${failed.message}`); return false; }
   const exp = octo?.refreshExp ? new Date(octo.refreshExp * 1000) : null;
   const kept = fromDevice ? ` ${fromDevice} settled month${fromDevice === 1 ? '' : 's'} from this device, ${todo.length - fromDevice} from Octopus.` : '';
-  status((keep && exp ? `Up to date. Remembered on this device until ${exp.toLocaleDateString('en-GB')}.` : 'Up to date.') + kept);
-  $('more').hidden = false;
+  const older = mine.olderMayExist(more ? todo : null);
+  if (!older && more) { mine.trimEmptyTail(); redraw(); }
+  status((keep && exp ? `Up to date. Remembered on this device until ${exp.toLocaleDateString('en-GB')}.` : 'Up to date.') + kept
+    + (older ? '' : ' Octopus has no older readings.'));
+  $('more').hidden = !older;
+  return older;
 }
 
 // Each sign-in (a key, a remembered token, the demo) is its own session: a later one abandons an
@@ -278,9 +288,12 @@ $('demo').addEventListener('click', async () => {
 });
 
 $('forget').addEventListener('click', signOut);
-$('more').addEventListener('click', () => {
+$('more').addEventListener('click', async () => {
+  // the month just older than those shown, alone first: when Octopus has nothing there, it stops
+  // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
+  const next = monthsToLoad(monthsWanted + 1);
   monthsWanted += 12;
-  loadMonths(monthsToLoad(monthsWanted));
+  if (await loadMonths(next, true)) await loadMonths(monthsToLoad(monthsWanted), true);
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 onThemeChange(redraw);

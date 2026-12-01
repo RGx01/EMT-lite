@@ -136,8 +136,9 @@ export function dayBarText(k, d, withExport, unit = 'kWh', what = 'import') {
 
 const fmtSlot = (s) => `${String(Math.floor(s / 2)).padStart(2, '0')}:${s % 2 ? '30' : '00'}`;
 
-/** Draw `months` (oldest first, [{start,end}]) into `root`. */
-export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit = 'kWh', what = 'import' }) {
+/** Draw `months` (oldest first, [{start,end}]) into `root`; the legend into `legendInto` when given
+ *  (the page's sticky heatmap header), else at the top of `root`. */
+export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit = 'kWh', what = 'import', legendInto = null }) {
   root.replaceChildren();
   const kwh = (v) => `${v.toFixed(3)} ${unit}`;
   const grids = months.map((month) => {
@@ -165,7 +166,8 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     }
   }
   const stops = kwhStops(mn, mx, bg());
-  root.append(legend(stops, mn, mx, !!exp, unit));
+  const key = legend(stops, mn, mx, !!exp, unit);
+  if (legendInto) legendInto.replaceChildren(key); else root.append(key);
 
   const tip = document.createElement('div');
   tip.className = 'hm-tip';

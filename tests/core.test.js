@@ -1373,3 +1373,56 @@ describe('standing charge spread over a clock change', () => {
     expect(s.bill.standing[0].rateExc).toBeCloseTo(47);
   });
 });
+
+import { olderMayExist, monthsToLoad } from '../src/data.js';
+import { todayKey } from '../src/time.js';
+import { midnight as mid } from '../src/time.js';
+
+describe('Load 12 more months stops when Octopus has nothing older', () => {
+  it('stops once a batch it loaded came back with no readings', () => {
+    expect(olderMayExist([null], '2023-12-01', true)).toBe(false);
+    expect(olderMayExist([null], '2023-12-01', false)).toBe(true);
+  });
+  it('stops once the oldest month starts on or before every meter’s first agreement', () => {
+    expect(olderMayExist(['2024-12-10', '2025-03-01'], '2024-12-01')).toBe(false);
+    expect(olderMayExist(['2024-12-10', '2025-03-01'], '2025-01-01')).toBe(true);
+    // a meter whose start is not known keeps the button
+    expect(olderMayExist(['2024-12-10', null], '2024-12-01')).toBe(true);
+  });
+  it('offers more after a batch with readings on any meter, export alone included', () => {
+    const info = { number: 'A-0000ABC7', import: { mpan: 'I', agreements: [], from: null }, export: { mpan: 'E', agreements: [], from: null }, billing: null };
+    const d = new AccountData({}, info);
+    const jul = { start: '2024-07-01', end: '2024-08-01' }, aug = { start: '2024-08-01', end: '2024-09-01' };
+    d._add(jul, [], [{ start: mid('2024-07-15'), kwh: 0.1 }], []);
+    d._add(aug, [], [], []);
+    expect(d.readingsIn([aug])).toBe(false);
+    expect(d.readingsIn([jul, aug])).toBe(true);
+    expect(d.olderMayExist([aug])).toBe(false);
+    expect(d.olderMayExist([jul, aug])).toBe(true);
+    expect(d.olderMayExist(null)).toBe(true);        // the first load never stops it
+  });
+});
+
+describe('the empty months at the far end go once Octopus has nothing older', () => {
+  it('stops showing the empty run before the oldest reading, keeping empty months between readings', () => {
+    const info = { number: 'A-0000ABC7', import: { mpan: 'I', agreements: [], from: null }, export: null, billing: null };
+    const d = new AccountData({}, info);
+    const today = todayKey();
+    const months = monthsToLoad(4, today);             // newest first
+    const reading = (m) => [{ start: mid(m.start) + 3600000, kwh: 0.2 }];
+    d._add(months[0], reading(months[0]), [], []);
+    d._add(months[1], [], [], []);                     // a gap between readings stays
+    d._add(months[2], reading(months[2]), [], []);
+    d._add(months[3], [], [], []);                     // the empty far end goes
+    expect(d.shownMonths().length).toBe(4);
+    d.trimEmptyTail();
+    expect(d.shownMonths().map((m) => m.start)).toEqual(months.slice(0, 3).map((m) => m.start));
+    expect(d.firstDay()).toBe(months[2].start);
+  });
+  it('keeps every month when none has a reading', () => {
+    const d = new AccountData({}, { number: 'A-0000ABC7', import: { mpan: 'I', agreements: [], from: null }, export: null, billing: null });
+    for (const m of monthsToLoad(2)) d._add(m, [], [], []);
+    d.trimEmptyTail();
+    expect(d.shownMonths().length).toBe(2);
+  });
+});

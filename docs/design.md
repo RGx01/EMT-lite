@@ -54,7 +54,7 @@ A web page for an Octopus customer **without Home Assistant**. They paste their 
    EV (§5.5).
 
 **Around the page.** The page's own header bar (EMT's logo, which switches light / dark; EMT-Lite, the account, Electric Bills / Electric Heatmap / Gas Heatmap, Sign out)
-stays at the top on every view; the bills' bar sticks just under it. On a wide screen the header
+stays at the top on every view; the bills' bar sticks just under it, and on a heatmap so does a header holding the status line and the colour key. On a wide screen the header
 bar also says *Got Home Assistant? Try EMT for a richer experience*, linking EMT on GitHub, with
 Home Assistant's own *Add app repository to My* badge linking to its add-repository page for EMT. The footer bar, always in view at the bottom of
 the window, carries the same, for narrow screens,
@@ -353,7 +353,11 @@ Octopus's app, takes from the same pot.
   and 216 requests, of which about 80 fetch and the rest recover costs; each request about 1 s.
   The 400 ms between starts is now the limit. With *Remember me*, settled months then come from
   the device (§6).
-- **History depth defaults to 13 months** (enough for *vs last year*). "Load more" goes further.
+- **History depth defaults to 13 months** (enough for *vs last year*). "Load more" goes further, 12
+  months a click, until there is nothing older (`olderMayExist`): a batch it loaded has no readings on
+  any meter, or the oldest month starts on or before every meter's first agreement. Octopus's depth is
+  not a fixed 12 months: the first real account had 25 (Dec 2026), its agreements reaching further back
+  than its readings.
 
 ## 6. Cache
 
