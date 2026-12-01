@@ -11,6 +11,12 @@ can be explained.
 
 ## [Unreleased]
 
+- **The heatmaps' status line and colour key stay at the top as you scroll**, under the page's bar, as
+  the Bills tab's bar does.
+- **Load 12 more months goes away when there is nothing older.** Octopus keeps half-hours only so
+  far back (about two years on one account, not a fixed 12 months), so once a batch comes back with no
+  readings, or reaches back past your first agreement, the button is hidden and the status says so.
+
 ## [2026.11.12] — 2026-11-30
 
 - **A bill spanning the clocks going back or forward shows one standing charge line, not three.**
