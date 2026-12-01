@@ -11,19 +11,16 @@ can be explained.
 
 ## [Unreleased]
 
-- **On a phone, a heatmap cell's details always show at the top**, just under the colour key, rather
-  moving between the top and bottom of the screen as your finger moves.
+## [2026.12.1] — 2026-12-01
 
+- **The heatmaps fit a phone's screen.** Each month's grid narrows its half-hours to the width there
+  is, rather than scrolling sideways; on a wide screen it is as before.
 - **The heatmaps keep your place.** When new data arrives the page no longer jumps; the month you
   were looking at stays where it was, and the status line no longer grows and pushes the page down.
 - **The heatmap cell you are on is outlined**, and its details stay on the screen at any width.
 - **On a phone, touch and hold a cell, then slide your finger** across the heatmap to read each
-  half-hour; the details sit at the top or bottom of the screen, away from your finger, and Android
-  phones give a tick of vibration on each new cell (iPhones don't let web pages vibrate). A tap
-  shows one cell.
-
-- **The heatmaps fit a phone's screen.** Each month's grid narrows its half-hours to the width there
-  is, rather than scrolling sideways; on a wide screen it is as before.
+  half-hour. The details show at the top, just under the colour key, and Android phones give a tick
+  of vibration on each new cell (iPhones don't let web pages vibrate). A tap shows one cell.
 
 ## [2026.12.0] — 2026-12-01
 
@@ -138,7 +135,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.0...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.1...dev
+[2026.12.1]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.1
 [2026.12.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.0
 [2026.11.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.12
 [2026.11.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.11
