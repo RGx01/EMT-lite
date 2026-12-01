@@ -32,6 +32,14 @@ A web page for an Octopus customer **without Home Assistant**. They paste their 
    The grid fits its card (1 Dec 2026): 16px squares when there is room, as before; on a phone the
    half-hours narrow (rows stay at least 10px), the day bars shorten, and the hours are labelled
    every 4 rather than every 2, so a month needs no sideways scroll. It redraws when the width changes.
+   A redraw keeps the page where it was: the width is measured and the month in view noted before
+   the grid is cleared, and that month is put back where it was (Safari has no scroll anchoring); the
+   status line in the sticky header is one line, so its changing text never moves the page.
+   The cell or day bar under the pointer is outlined; the tip is never wider than the window. On
+   touch, a tap shows one cell; touching and holding 250 ms picks a cell and follows the finger
+   without scrolling, the tip fixed at the top or bottom of the screen away from the finger, and
+   `navigator.vibrate` ticks on each new cell where it exists (not Safari). Moving before the hold
+   is a scroll.
    Hovering a cell gives its import, export and net; hovering a day's bar (anywhere across the bar
    column, so a short bar is easy to hit) gives the day's net, import, export and missing half-hours.
    A half-hour Octopus has **no reading for** is hatched over its cell: **green** where the export

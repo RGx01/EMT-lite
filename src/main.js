@@ -34,7 +34,7 @@ function showError(msg) {
   e.hidden = !msg;
 }
 
-function status(msg) { $('status').textContent = msg || ''; }
+function status(msg) { $('status').textContent = msg || ''; $('status').title = msg || ''; }   // the title: the whole text where one line cuts it
 
 function setTab(t) {
   tab = t;

@@ -139,6 +139,12 @@ const fmtSlot = (s) => `${String(Math.floor(s / 2)).padStart(2, '0')}:${s % 2 ? 
 /** Draw `months` (oldest first, [{start,end}]) into `root`; the legend into `legendInto` when given
  *  (the page's sticky heatmap header), else at the top of `root`. */
 export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit = 'kWh', what = 'import', legendInto = null }) {
+  // Redrawn whenever data arrives: keep the page where it was. Measure and note the month in view
+  // BEFORE clearing (a layout of the empty root pulls the page up), hold the old height while
+  // building, then put that month back where it was (Safari has no scroll anchoring).
+  const room = root.clientWidth - 26;                 // the month card's padding and border
+  const anchor = monthInView(root);
+  root.style.minHeight = `${root.offsetHeight}px`;
   root.replaceChildren();
   const kwh = (v) => `${v.toFixed(3)} ${unit}`;
   const grids = months.map((month) => {
@@ -173,10 +179,13 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
   tip.className = 'hm-tip';
   tip.hidden = true;
   root.append(tip);
+  const hiders = [];
+  // a tapped cell's tip stays until the page scrolls or a tap lands off the heatmap
+  root._hideTip?.();
+  root._hideTip = () => { for (const h of hiders) h(); };
 
   // The grid fits the card: 16px cells on a wide screen; on a phone, narrower cells (rows no shorter
   // than 10px, so the day numbers still read) and a shorter day bar, so a month needs no sideways scroll.
-  const room = root.clientWidth - 26;                 // the month card's padding and border
   const totW = room > 0 && room < 700 ? 60 : TOTAL_W;
   const fit = room > 0 ? (room - LEFT - PAD - totW - PAD) / 48 - GAP : CELL;
   const CW = Math.max(3, Math.min(CELL, fit)), CH = Math.max(10, CW);
@@ -189,6 +198,7 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     const H = TOP + rows.length * (CH + GAP) + PAD;
     const wrap = document.createElement('section');
     wrap.className = 'hm-month';
+    wrap.dataset.month = month.start;
     const h = document.createElement('h3');
     h.textContent = `${MON[m - 1]} ${y}`;
     const note = document.createElement('span');
@@ -199,7 +209,10 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     canvas.width = W * dpr; canvas.height = H * dpr;
     canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
     canvas.setAttribute('role', 'img');
-    wrap.append(h, canvas);
+    const hl = document.createElement('div');          // the outline round the cell or bar picked
+    hl.className = 'hm-hl';
+    hl.hidden = true;
+    wrap.append(h, canvas, hl);
     root.append(wrap);
 
     const ctx = canvas.getContext('2d');
@@ -261,34 +274,119 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     if (missExp) parts.push(`${missExp} export`);
     note.textContent = parts.length ? `${parts.join(', ')} half-hour${missImp + missExp === 1 ? '' : 's'} missing` : '';
 
-    canvas.addEventListener('mousemove', (ev) => {
-      const b = canvas.getBoundingClientRect();
-      const px = ev.clientX - b.left, py = ev.clientY - b.top;
-      const show = (text) => {
-        tip.textContent = text;
-        tip.hidden = false;
-        // near the right edge (the day bars are there), it goes to the left of the pointer
-        const right = ev.clientX + 12 + tip.offsetWidth > document.documentElement.clientWidth - 8;
-        tip.style.left = `${right ? ev.pageX - 12 - tip.offsetWidth : ev.pageX + 12}px`;
-        tip.style.top = `${ev.pageY + 12}px`;
-      };
-      // the day's net bar: anywhere across its column, so a short bar is easy to find
+    // What is under (px, py) on the canvas: a day's net bar (anywhere across its column, so a short
+    // bar is easy to find) or a half-hour; its text and the box to outline.
+    const pick = (px, py) => {
       if (px >= totX && px < totX + totW) {
         const bar = bars.find((z) => py >= z.y && py < z.y + CH + GAP);
-        if (bar) { show(bar.text); return; }
+        if (bar) return { id: `bar ${bar.y}`, text: bar.text, x: totX, y: bar.y, w: totW, h: CH };
       }
       const q = hit.find((z) => px >= z.x && px < z.x + CW + GAP && py >= z.y && py < z.y + CH + GAP);
-      if (!q) { tip.hidden = true; return; }
+      if (!q) return null;
       const { c } = q;
       const say = (st, v) => (st === 'present' ? kwh(v) : st === 'partial' ? `${kwh(v)}, one of the hour's two readings missing (clocks back)` : st === 'missing' ? 'missing' : st === 'pending' ? 'not in yet'
         : st === 'outside' ? 'before supply' : st === 'future' ? '—' : '');
       const bits = [`${q.k} ${fmtSlot(q.s)}`, `${what} ${say(c.impSt, c.imp)}`];
       if (exp) bits.push(`export ${say(c.expSt, c.exp)}`);
       if (c.value != null && exp) bits.push(`net ${kwh(c.value)}`);
-      show(bits.join(' · '));
+      return { id: `${q.k} ${q.s}`, text: bits.join(' · '), x: q.x, y: q.y, w: CW, h: CH };
+    };
+    const outline = (p) => {
+      hl.hidden = !p;
+      if (!p) return;
+      Object.assign(hl.style, { left: `${canvas.offsetLeft + p.x - 2}px`, top: `${canvas.offsetTop + p.y - 2}px`,
+        width: `${p.w + 4}px`, height: `${p.h + 4}px` });
+    };
+    const hide = () => { tip.hidden = true; outline(null); picked = null; };
+    let picked = null;
+
+    // Mouse: the tip follows the pointer, kept inside the window on both sides.
+    canvas.addEventListener('mousemove', (ev) => {
+      if (touching) return;
+      const b = canvas.getBoundingClientRect();
+      const p = pick(ev.clientX - b.left, ev.clientY - b.top);
+      if (!p) { hide(); return; }
+      outline(p);
+      tip.classList.remove('fixed');
+      tip.textContent = p.text;
+      tip.hidden = false;
+      const vw = document.documentElement.clientWidth;
+      // near the right edge (the day bars are there) it goes to the left of the pointer
+      let x = ev.clientX + 12 + tip.offsetWidth > vw - 8 ? ev.clientX - 12 - tip.offsetWidth : ev.clientX + 12;
+      x = Math.max(8, Math.min(x, vw - 8 - tip.offsetWidth));
+      tip.style.left = `${x + window.scrollX}px`;
+      tip.style.top = `${ev.pageY + 12}px`;
     });
-    canvas.addEventListener('mouseleave', () => { tip.hidden = true; });
+    canvas.addEventListener('mouseleave', () => { if (!touching) hide(); });
+
+    // Touch: a tap shows that cell; touch and hold (HOLD_MS) picks a cell and then follows the finger
+    // across cells without scrolling, a tick of vibration on each new one where the browser allows
+    // it (Android; Safari has no vibration). The tip sits in a fixed place at the top or bottom of the
+    // screen, whichever the finger is not in, so the finger never hides it.
+    let touching = false, timer = 0, scrubbing = false, start = null;
+    const at = (t) => { const b = canvas.getBoundingClientRect(); return pick(t.clientX - b.left, t.clientY - b.top); };
+    const showFixed = (p, t) => {
+      if (!p) return;
+      if (picked !== p.id && scrubbing) navigator.vibrate?.(8);
+      picked = p.id;
+      outline(p);
+      tip.textContent = p.text;
+      tip.classList.add('fixed');
+      tip.hidden = false;
+      const head = document.getElementById('hm-head')?.getBoundingClientRect().bottom ?? 0;
+      const foot = document.querySelector('.foot')?.getBoundingClientRect().top ?? window.innerHeight;
+      const low = t.clientY < (head + foot) / 2;      // finger in the top half: the tip goes low
+      tip.style.top = low ? `${foot - 8 - tip.offsetHeight}px` : `${head + 8}px`;
+      tip.style.left = '';
+    };
+    canvas.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length !== 1) return;
+      touching = true; scrubbing = false;
+      const t = ev.touches[0];
+      start = { x: t.clientX, y: t.clientY };
+      clearTimeout(timer);
+      timer = setTimeout(() => { scrubbing = true; picked = null; showFixed(at(t), t); }, HOLD_MS);
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (ev) => {
+      const t = ev.touches[0];
+      if (scrubbing) { ev.preventDefault(); showFixed(at(t), t); return; }
+      // moved before the hold: it is a scroll, not a pick
+      if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) { clearTimeout(timer); start = null; }
+    }, { passive: false });
+    const done = () => setTimeout(() => { touching = false; }, 600);   // after the browser's own mouse events
+    canvas.addEventListener('touchend', (ev) => {
+      clearTimeout(timer); done();
+      const t = ev.changedTouches[0];
+      if (!scrubbing && start) showFixed(at(t), t);    // a tap
+      scrubbing = false; start = null;
+    });
+    canvas.addEventListener('touchcancel', () => { clearTimeout(timer); done(); scrubbing = false; start = null; });
+    canvas.addEventListener('contextmenu', (ev) => { if (touching) ev.preventDefault(); });
+    hiders.push(hide);
   }
+  root.style.minHeight = '';
+  if (anchor) {
+    const w = root.querySelector(`[data-month="${anchor.month}"]`);
+    if (w) window.scrollBy(0, w.getBoundingClientRect().top - anchor.top);
+  }
+  if (!root._listening) {
+    root._listening = true;
+    window.addEventListener('scroll', () => root._hideTip?.(), { passive: true });
+    document.addEventListener('touchstart', (ev) => { if (!root.contains(ev.target)) root._hideTip?.(); }, { passive: true });
+  }
+}
+
+/** How long a finger rests on a cell before it picks it and follows the finger (ms). */
+const HOLD_MS = 250;
+
+/** The first month card not hidden under the sticky header, and where its top is now. */
+function monthInView(root) {
+  const under = document.getElementById('hm-head')?.getBoundingClientRect().bottom ?? 0;
+  for (const w of root.querySelectorAll('.hm-month')) {
+    const r = w.getBoundingClientRect();
+    if (r.bottom > under) return { month: w.dataset.month, top: r.top };
+  }
+  return null;
 }
 
 function legend(stops, mn, mx, withExport, unit = 'kWh') {

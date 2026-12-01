@@ -11,6 +11,14 @@ can be explained.
 
 ## [Unreleased]
 
+- **The heatmaps keep your place.** When new data arrives the page no longer jumps; the month you
+  were looking at stays where it was, and the status line no longer grows and pushes the page down.
+- **The heatmap cell you are on is outlined**, and its details stay on the screen at any width.
+- **On a phone, touch and hold a cell, then slide your finger** across the heatmap to read each
+  half-hour; the details sit at the top or bottom of the screen, away from your finger, and Android
+  phones give a tick of vibration on each new cell (iPhones don't let web pages vibrate). A tap
+  shows one cell.
+
 - **The heatmaps fit a phone's screen.** Each month's grid narrows its half-hours to the width there
   is, rather than scrolling sideways; on a wide screen it is as before.
 
