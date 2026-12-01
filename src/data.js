@@ -140,6 +140,16 @@ export function monthsToLoad(count, today = todayKey()) {
   return out;
 }
 
+/** Whether "Load 12 more months" could find anything older. No once the oldest month loaded starts
+ *  on or before the first agreement of every meter (`froms`, a null where unknown), and no once a
+ *  batch it loaded came back with no readings on any meter (`batchEmpty`): Octopus keeps half-hours
+ *  only so far back, and not a fixed 12 months (25 on the first real account, Dec 2026). */
+export function olderMayExist(froms, oldestLoaded, batchEmpty = false) {
+  if (batchEmpty) return false;
+  if (froms.length && froms.every(Boolean) && oldestLoaded && oldestLoaded <= froms.slice().sort()[0]) return false;
+  return true;
+}
+
 export class AccountData {
   constructor(octo, info, cache = null) {
     this.octo = octo;
@@ -167,6 +177,21 @@ export class AccountData {
     const units = new Map();
     for (const g of this.gas) units.set(g.unit, (units.get(g.unit) || 0) + 1);
     this.gasUnit = [...units].sort((a, b) => b[1] - a[1])[0]?.[0] || 'kWh';
+  }
+
+  /** Whether any meter has a reading in `months` ([{start,end}]). */
+  readingsIn(months) {
+    const spans = months.map((m) => [midnight(m.start), midnight(m.end)]);
+    const inside = (iv) => spans.some(([lo, hi]) => iv.start >= lo && iv.start < hi);
+    return this.imp.some(inside) || this.exp.some(inside) || this.gas.some(inside);
+  }
+
+  /** Whether "Load 12 more months" could find anything older (olderMayExist); `batch` is the months
+   *  the button just loaded, or null after the first load. */
+  olderMayExist(batch = null) {
+    const froms = [this.info.import, this.info.export, this.info.gas].filter(Boolean).map((m) => m.from);
+    const oldest = this.shownMonths().at(-1)?.start || null;
+    return olderMayExist(froms, oldest, Boolean(batch?.length) && !this.readingsIn(batch));
   }
 
   /** The import tariff in force on a day (its agreement at local noon), or null. */
