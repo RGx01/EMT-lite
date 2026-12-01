@@ -169,7 +169,7 @@ let fetchedAt = 0, loading = false;
 
 async function loadMonths(months, more = false) {
   loading = true;
-  try { await loadMonthsNow(months, more); } finally { loading = false; fetchedAt = Date.now(); }
+  try { return await loadMonthsNow(months, more); } finally { loading = false; fetchedAt = Date.now(); }
 }
 
 async function refreshRecent() {
@@ -213,13 +213,15 @@ async function loadMonthsNow(months, more = false) {
   };
   await Promise.all(Array.from({ length: Math.min(MONTHS_AT_ONCE, todo.length) }, worker));
   if (data !== mine) return;                  // signed out meanwhile
-  if (failed) { status(`Stopped: ${failed.message}`); return; }
+  if (failed) { status(`Stopped: ${failed.message}`); return false; }
   const exp = octo?.refreshExp ? new Date(octo.refreshExp * 1000) : null;
   const kept = fromDevice ? ` ${fromDevice} settled month${fromDevice === 1 ? '' : 's'} from this device, ${todo.length - fromDevice} from Octopus.` : '';
   const older = mine.olderMayExist(more ? todo : null);
+  if (!older && more) { mine.trimEmptyTail(); redraw(); }
   status((keep && exp ? `Up to date. Remembered on this device until ${exp.toLocaleDateString('en-GB')}.` : 'Up to date.') + kept
     + (older ? '' : ' Octopus has no older readings.'));
   $('more').hidden = !older;
+  return older;
 }
 
 // Each sign-in (a key, a remembered token, the demo) is its own session: a later one abandons an
@@ -286,9 +288,12 @@ $('demo').addEventListener('click', async () => {
 });
 
 $('forget').addEventListener('click', signOut);
-$('more').addEventListener('click', () => {
+$('more').addEventListener('click', async () => {
+  // the month just older than those shown, alone first: when Octopus has nothing there, it stops
+  // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
+  const next = monthsToLoad(monthsWanted + 1);
   monthsWanted += 12;
-  loadMonths(monthsToLoad(monthsWanted), true);
+  if (await loadMonths(next, true)) await loadMonths(monthsToLoad(monthsWanted), true);
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 onThemeChange(redraw);
