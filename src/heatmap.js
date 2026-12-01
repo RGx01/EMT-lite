@@ -321,11 +321,10 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
 
     // Touch: a tap shows that cell; touch and hold (HOLD_MS) picks a cell and then follows the finger
     // across cells without scrolling, a tick of vibration on each new one where the browser allows
-    // it (Android; Safari has no vibration). The tip sits in a fixed place at the top or bottom of the
-    // screen, whichever the finger is not in, so the finger never hides it.
+    // it (Android; Safari has no vibration). The tip sits in a fixed place just under the sticky header.
     let touching = false, timer = 0, scrubbing = false, start = null;
     const at = (t) => { const b = canvas.getBoundingClientRect(); return pick(t.clientX - b.left, t.clientY - b.top); };
-    const showFixed = (p, t) => {
+    const showFixed = (p) => {
       if (!p) return;
       if (picked !== p.id && scrubbing) navigator.vibrate?.(8);
       picked = p.id;
@@ -333,10 +332,8 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
       tip.textContent = p.text;
       tip.classList.add('fixed');
       tip.hidden = false;
-      const head = document.getElementById('hm-head')?.getBoundingClientRect().bottom ?? 0;
-      const foot = document.querySelector('.foot')?.getBoundingClientRect().top ?? window.innerHeight;
-      const low = t.clientY < (head + foot) / 2;      // finger in the top half: the tip goes low
-      tip.style.top = low ? `${foot - 8 - tip.offsetHeight}px` : `${head + 8}px`;
+      // always just under the sticky header: one place to look, however the finger moves
+      tip.style.top = `${(document.getElementById('hm-head')?.getBoundingClientRect().bottom ?? 0) + 8}px`;
       tip.style.left = '';
     };
     canvas.addEventListener('touchstart', (ev) => {
@@ -345,11 +342,11 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
       const t = ev.touches[0];
       start = { x: t.clientX, y: t.clientY };
       clearTimeout(timer);
-      timer = setTimeout(() => { scrubbing = true; picked = null; showFixed(at(t), t); }, HOLD_MS);
+      timer = setTimeout(() => { scrubbing = true; picked = null; showFixed(at(t)); }, HOLD_MS);
     }, { passive: true });
     canvas.addEventListener('touchmove', (ev) => {
       const t = ev.touches[0];
-      if (scrubbing) { ev.preventDefault(); showFixed(at(t), t); return; }
+      if (scrubbing) { ev.preventDefault(); showFixed(at(t)); return; }
       // moved before the hold: it is a scroll, not a pick
       if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) { clearTimeout(timer); start = null; }
     }, { passive: false });
@@ -357,7 +354,7 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     canvas.addEventListener('touchend', (ev) => {
       clearTimeout(timer); done();
       const t = ev.changedTouches[0];
-      if (!scrubbing && start) showFixed(at(t), t);    // a tap
+      if (!scrubbing && start) showFixed(at(t));    // a tap
       scrubbing = false; start = null;
     });
     canvas.addEventListener('touchcancel', () => { clearTimeout(timer); done(); scrubbing = false; start = null; });

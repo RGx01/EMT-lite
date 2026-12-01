@@ -11,6 +11,9 @@ can be explained.
 
 ## [Unreleased]
 
+- **On a phone, a heatmap cell's details always show at the top**, just under the colour key, rather
+  moving between the top and bottom of the screen as your finger moves.
+
 - **The heatmaps keep your place.** When new data arrives the page no longer jumps; the month you
   were looking at stays where it was, and the status line no longer grows and pushes the page down.
 - **The heatmap cell you are on is outlined**, and its details stay on the screen at any width.
