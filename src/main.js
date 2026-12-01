@@ -296,6 +296,15 @@ $('more').addEventListener('click', async () => {
   if (await loadMonths(next, true)) await loadMonths(monthsToLoad(monthsWanted), true);
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
+// the heatmap fits its width (src/heatmap.js): draw it again when that changes, as a phone turns
+{
+  let w = 0;
+  new ResizeObserver(([e]) => {
+    const now = Math.round(e.contentRect.width);
+    if (now && now !== w && w && tab !== 'bills') redraw();
+    if (now) w = now;
+  }).observe($('heatmap'));
+}
 onThemeChange(redraw);
 
 // EMT's logo switches light / dark, as in EMT (src/theme.js).

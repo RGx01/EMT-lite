@@ -29,6 +29,9 @@ A web page for an Octopus customer **without Home Assistant**. They paste their 
 2. **A data heatmap.** EMT's kWh heatmap (`web/templates/heatmap_module.html`): one row per day, one
    square per local half-hour, a month per chart, coloured by **net** kWh (import − export) with
    EMT's colour stops, and the daily net as bars beside it: one grid, as EMT's kWh heatmap.
+   The grid fits its card (1 Dec 2026): 16px squares when there is room, as before; on a phone the
+   half-hours narrow (rows stay at least 10px), the day bars shorten, and the hours are labelled
+   every 4 rather than every 2, so a month needs no sideways scroll. It redraws when the width changes.
    Hovering a cell gives its import, export and net; hovering a day's bar (anywhere across the bar
    column, so a short bar is easy to hit) gives the day's net, import, export and missing half-hours.
    A half-hour Octopus has **no reading for** is hatched over its cell: **green** where the export
