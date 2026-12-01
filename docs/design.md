@@ -37,7 +37,7 @@ A web page for an Octopus customer **without Home Assistant**. They paste their 
    status line in the sticky header is one line, so its changing text never moves the page.
    The cell or day bar under the pointer is outlined; the tip is never wider than the window. On
    touch, a tap shows one cell; touching and holding 250 ms picks a cell and follows the finger
-   without scrolling, the tip fixed at the top or bottom of the screen away from the finger, and
+   without scrolling, the tip fixed just under the sticky header (1 Dec 2026: not top-or-bottom, which jumped), and
    `navigator.vibrate` ticks on each new cell where it exists (not Safari). Moving before the hold
    is a scroll.
    Hovering a cell gives its import, export and net; hovering a day's bar (anywhere across the bar
