@@ -88,16 +88,22 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 .hm-head { position: sticky; top: var(--top-h, 0px); z-index: 20; background: var(--surface); border: 1px solid var(--border);
   border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 8px 12px; margin: 0 0 12px; }
 .hm-head .status { margin-bottom: 4px; }
+/* one line, so a longer status (loading, then up to date) never moves the page under it */
+.hm-head .status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; height: 20px; }
 .hm-head .hm-legend { margin-bottom: 0; }
 .hm-legend canvas { border: 1px solid var(--border); }
 .hm-swatch { display: inline-block; width: 14px; height: 14px; margin-left: 16px; border: 1px solid var(--border); }
 .hm-swatch.bw { background: #000 repeating-linear-gradient(135deg, #fff 0 1.2px, transparent 1.2px 4px); }
 .hm-swatch.green { background: #ffcc99 repeating-linear-gradient(135deg, #00c853 0 1.6px, transparent 1.6px 4px); }
 .hm-swatch.red { background: #66bb88 repeating-linear-gradient(45deg, #ff1744 0 1.6px, transparent 1.6px 4px); }
-.hm-month { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; overflow-x: auto; }
+.hm-month { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; overflow-x: auto; }
+.hm-month canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* the cell or day bar picked: a ring in the text colour, edged in the card's, so it shows on any fill */
+.hm-hl { position: absolute; pointer-events: none; border: 2px solid var(--text); border-radius: 3px; box-shadow: 0 0 0 1px var(--surface), inset 0 0 0 1px var(--surface); }
 .hm-month h3 { margin: 0 0 4px; font-size: 15px; }
 .hm-note { font-size: 12px; font-weight: 400; color: var(--warn); }
-.hm-tip { position: absolute; white-space: nowrap; z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
+.hm-tip.fixed { position: fixed; left: 8px; right: 8px; width: auto; white-space: normal; text-align: center; font-size: 13px; padding: 8px 10px; }
+.hm-tip { position: absolute; width: max-content; max-width: calc(100vw - 16px); white-space: normal; z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 #more { margin: 8px 0 24px; }
 #account-pick { margin-bottom: 12px; }
 .bill-rows tr.sub-head th { padding-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
