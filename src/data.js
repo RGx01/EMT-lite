@@ -160,6 +160,7 @@ export class AccountData {
     this.gas = [];                // gas half-hours (the gas heatmap), when the account has gas
     this.published = new Map();   // slot start ms → p/kWh exc VAT (Agile)
     this.loaded = [];             // month starts loaded
+    this.floor = null;            // the oldest month shown, once Octopus has nothing older (trimEmptyTail)
     this._rebuild();
   }
 
@@ -294,10 +295,19 @@ export class AccountData {
   shownMonths(today = todayKey()) {
     const out = [];
     for (const m of monthsToLoad(this.loaded.length, today)) {
-      if (!this.loaded.includes(m.start)) break;
+      if (!this.loaded.includes(m.start) || (this.floor && m.start < this.floor)) break;
       out.push(m);
     }
     return out;
+  }
+
+  /** Once Octopus has nothing older: stop showing the run of months at the far end with no reading
+   *  on any meter, so a last press of "Load 12 more months" does not leave a year of empty grids.
+   *  Months with readings, and empty ones between them, stay. */
+  trimEmptyTail() {
+    const shown = this.shownMonths();
+    const withReadings = shown.filter((m) => this.readingsIn([m]));
+    if (withReadings.length) this.floor = withReadings.at(-1).start;
   }
 
   firstDay() {
