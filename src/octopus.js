@@ -1,5 +1,5 @@
-// The only code that talks to Octopus (design §4, §5). Every request goes to api.octopus.energy,
-// which the page's CSP enforces as well.
+// The only code that talks to Octopus (design §4, §5). Every request goes to api.oegb-kraken.energy,
+// Octopus's API address since Nov 2026 (design §2), which the page's CSP enforces as well.
 //
 // The API key is used once, for obtainKrakenToken, and is not kept: the page holds the token
 // (about an hour) and the refresh token. No mutation other than obtainKrakenToken is ever sent.
@@ -8,8 +8,8 @@ import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measure
 import { parseNode, parseGasNode } from './measurements.js';
 import { isoLocal, midnight, addDays, addMonths, parseKey, noon } from './time.js';
 
-const GQL = 'https://api.octopus.energy/v1/graphql/';
-const REST = 'https://api.octopus.energy/v1';
+const GQL = 'https://api.oegb-kraken.energy/v1/graphql/';
+const REST = 'https://api.oegb-kraken.energy/v1';
 const RETRY_DELAYS = [1000, 2000, 4000, 8000];
 const PACE_MS = 400;               // between request starts: one account's limit is shared (design §5.4)
 const MAX_IN_FLIGHT = 4;           // small asks, a few at a time: EMT found big asks time out
