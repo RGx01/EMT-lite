@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.2] — 2026-12-02
+
 - **EMT-Lite talks to Octopus at its new address.** Octopus has moved its API to
   `api.oegb-kraken.energy`, and the old address began turning signed-in requests away with *"This API
   address has changed"*, so loading stopped. Everything now goes there, and the page's security policy
@@ -140,7 +142,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.1...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.2...dev
+[2026.12.2]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.2
 [2026.12.1]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.1
 [2026.12.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.0
 [2026.11.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.11.12
