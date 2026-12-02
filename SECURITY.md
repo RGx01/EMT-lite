@@ -2,7 +2,7 @@
 
 EMT-Lite asks for an Octopus API key, so its security is the point of it. The page has no server.
 It swaps the key for a short-lived token at once and does not keep the key, and its
-Content-Security-Policy lets it connect only to `api.octopus.energy`. See
+Content-Security-Policy lets it connect only to Octopus's API, `api.oegb-kraken.energy`. See
 [docs/design.md](docs/design.md) §2 and §4.
 
 ## Reporting a vulnerability

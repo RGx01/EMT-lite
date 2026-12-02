@@ -10,7 +10,7 @@ import { getIntrospectionQuery, buildClientSchema } from 'graphql';
 import { ALL_DOCUMENTS } from '../src/queries.js';
 import { checkDocuments } from './kraken-check.js';
 
-const ENDPOINT = 'https://api.octopus.energy/v1/graphql/';
+const ENDPOINT = 'https://api.oegb-kraken.energy/v1/graphql/';
 const outAt = process.argv.indexOf('--out');
 const out = outAt > 0 ? process.argv[outAt + 1] : null;
 

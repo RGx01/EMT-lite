@@ -1,7 +1,7 @@
 # EMT-Lite
 
 Octopus Energy bills and a missing-data heatmap, drawn in the browser from your API key. The key
-goes from your browser to `api.octopus.energy` and nowhere else: the page is static files, and its
+goes from your browser to Octopus (`api.oegb-kraken.energy`) and nowhere else: the page is static files, and its
 Content-Security-Policy lets it connect only to Octopus.
 
 The design is [docs/design.md](docs/design.md). What changed in each version is

@@ -2,7 +2,7 @@
 
 EMT-Lite is a static page: an Octopus customer pastes an API key and sees their bills and the
 half-hours Octopus has no reading for. Everything runs in the browser, and the page talks only to
-`api.octopus.energy`. Changes must keep it that way. [docs/design.md](docs/design.md) is the
+Octopus's API, `api.oegb-kraken.energy`. Changes must keep it that way. [docs/design.md](docs/design.md) is the
 living design: read the section a change touches, and update it in the same pull request.
 
 ## Reporting a problem

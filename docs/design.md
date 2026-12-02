@@ -117,7 +117,14 @@ was checked on 25 Nov 2026: `api.octopus.energy/v1/graphql/` and the REST endpoi
 `Access-Control-Allow-Origin: *`, allow the `authorization` and `content-type` headers, and allow
 `POST`.
 
-So the key goes from the user's browser to `api.octopus.energy` and nowhere else. EMT-Lite's host
+**Octopus's API moved to `api.oegb-kraken.energy`** (EMT moved on 21 Nov 2026). On 2 Dec 2026 the old
+host began refusing a signed-in user's queries with *"This API address has changed. Please use
+https://api.oegb-kraken.energy/v1/graphql/."*, so EMT-Lite moved too. Checked that day before moving:
+developer.octopus.energy redirects (301) to developer.oegb-kraken.energy; the new host answers GraphQL
+and REST as Kraken, with an Amazon certificate for `api.oegb-kraken.energy`; and it allows any origin
+(`Access-Control-Allow-Origin: *`, `authorization` and `content-type`, `POST`), as the old one did.
+
+So the key goes from the user's browser to Octopus at `api.oegb-kraken.energy` and nowhere else. EMT-Lite's host
 never sees it, never logs it, and has nothing to leak. That is what the page tells the user, in one
 line beside the key field, and the open source code lets them check it.
 
@@ -148,7 +155,7 @@ commit that was tested here, and Cloudflare needs no access to the repository. T
 
 1. **Content-Security-Policy**, as a response header:
    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://my.home-assistant.io;
-   connect-src https://api.octopus.energy; font-src 'self'; frame-ancestors 'none';
+   connect-src https://api.oegb-kraken.energy; font-src 'self'; frame-ancestors 'none';
    base-uri 'none'; form-action 'none'`.
    `connect-src` is the key line: even code injected into the page could not send the key anywhere
    but Octopus. `img-src` also allows `my.home-assistant.io`, for Home Assistant's official
