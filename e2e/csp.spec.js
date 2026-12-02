@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 test('the page is served with its CSP and the other security headers', async ({ page }) => {
   const res = await page.goto('/');
   const h = res.headers();
-  expect(h['content-security-policy']).toContain("connect-src https://api.octopus.energy;");
+  expect(h['content-security-policy']).toContain("connect-src https://api.oegb-kraken.energy;");
   expect(h['content-security-policy']).toContain("script-src 'self';");
   expect(h['x-frame-options']).toBe('DENY');
   expect(h['referrer-policy']).toBe('no-referrer');

@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **EMT-Lite talks to Octopus at its new address.** Octopus has moved its API to
+  `api.oegb-kraken.energy`, and the old address began turning signed-in requests away with *"This API
+  address has changed"*, so loading stopped. Everything now goes there, and the page's security policy
+  lets it connect there and nowhere else. The same API key and the same data; bill figures do not move.
+
 ## [2026.12.1] — 2026-12-01
 
 - **The heatmaps fit a phone's screen.** Each month's grid narrows its half-hours to the width there
