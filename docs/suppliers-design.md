@@ -1,6 +1,6 @@
 # EMT-Lite — EDF, and a supplier for each fuel
 
-*Design, 7 Dec 2026. **Decided, not built.** Once built, what it settles moves into
+*Design, 7 Dec 2026. **Being built:** PR 1 (EDF) merged 7 Dec 2026 (#61); PR 2 (a second sign-in) built 7 Dec 2026. Once built, what it settles moves into
 [design.md](design.md) and this file says so at the top. A file named without a repository
 (`kraken_api_client.py`, `docs/design/EMT-v5_edf_support_design.md`, …) is in
 [RGx01/EMT](https://github.com/RGx01/EMT), which supports EDF from 2026.12.3b1.*
@@ -225,6 +225,13 @@ the bill rounding; the cache's settle rule.
    also fails on a deprecated sign-in input EMT-Lite sends (§2.3). One sign-in, EDF or Octopus.
 2. **A second sign-in.** The sign-in list, *Add another supplier*, `joinAccounts`, routing by sign-in,
    Remember me as a list. Electricity from one, gas from the other.
+   *Built:* `joinAccounts` (data.js) marks each meter with `src`, its account's index, and
+   `AccountData.via` asks each meter of its own sign-in. Where both accounts have electricity, the one
+   supplying now is used until PR 3. A gas-only first sign-in shows the gas heatmap and a notice to add
+   the electricity supplier. The header link reads *Add a supplier*. Remember me stores `signIns`, a
+   list; one stored before (a single `rt`) is read as Octopus's. A remembered sign-in that cannot be
+   reached is kept for next time; one expired or refused is dropped and named. One Octopus sign-in
+   keeps its cache key; two key on both accounts.
 3. **A switch.** Agreements from both accounts on one meter, windows cut at a switch, bills ending at it.
 
 Each with tests on fake clients (a meter on two accounts, a switch mid-month, an expired sign-in of

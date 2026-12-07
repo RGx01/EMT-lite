@@ -20,10 +20,14 @@ export function reusable(entry, month) {
 }
 
 /** A month's key: account, meters and month, with the supplier first for any but Octopus (account
- *  numbers are each supplier's own, so two can match; Octopus's keys stay as they were). */
+ *  numbers are each supplier's own, so two can match; Octopus's keys stay as they were). With more
+ *  than one sign-in (joinAccounts' sources), every account in it, so a month holds what they gave. */
 export function monthKey(info, month) {
-  const head = info.supplier && info.supplier !== 'octopus' ? [info.supplier] : [];
-  return [...head, info.number, info.import?.mpan || '', info.export?.mpan || '', month.start].join('|');
+  const tag = (supplier, number) => (supplier && supplier !== 'octopus' ? `${supplier}|${number}` : number);
+  const who = (info.sources?.length > 1)
+    ? info.sources.map((s) => tag(s.supplier, s.number)).join('+')
+    : tag(info.supplier, info.number);
+  return [who, info.import?.mpan || '', info.export?.mpan || '', month.start].join('|');
 }
 
 /** In memory, for tests. */

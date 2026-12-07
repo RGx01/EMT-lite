@@ -1538,3 +1538,106 @@ describe('the Kraken check looks at the sign-in\'s input fields too', () => {
       { document: 'ObtainJSONWebTokenInput', kind: 'invalid', message: 'input field ObtainJSONWebTokenInput.password is gone' }]);
   });
 });
+
+// ── A second sign-in: PR 2 (docs/suppliers-design.md §5.3–5.7) ─────────────────────────────────────
+
+import { joinAccounts, AccountData as Data2 } from '../src/data.js';
+import { rememberedSignIns } from '../src/suppliers.js';
+
+describe('joining two sign-ins', () => {
+  const live = [{ validFrom: '2025-01-01T00:00:00Z', validTo: null, tariff: { productCode: 'X' } }];
+  const ended = [{ validFrom: '2024-01-01T00:00:00Z', validTo: '2025-01-01T00:00:00Z', tariff: { productCode: 'Y' } }];
+  const octopusGas = { supplier: 'octopus', info: { number: 'A-0000ABC7', import: null, export: null,
+    gas: { mprn: '1234567890', agreements: live, from: '2025-01-01' }, billing: null, vat: { business: false } } };
+  const edfPower = { supplier: 'edf', info: { number: 'A-0000ABC8', import: { mpan: '2600000000001', agreements: live, from: '2025-01-01' },
+    export: { mpan: '2600000000002', agreements: live, from: '2025-01-01' }, gas: null, billing: { day: 3 }, vat: { business: false } } };
+
+  it('takes electricity from the account that has it, and gas from the other', () => {
+    const j = joinAccounts([octopusGas, edfPower]);
+    expect(j.import).toMatchObject({ mpan: '2600000000001', src: 1 });
+    expect(j.export).toMatchObject({ mpan: '2600000000002', src: 1 });
+    expect(j.gas).toMatchObject({ mprn: '1234567890', src: 0 });
+    // the bill is the electricity supplier's
+    expect(j.number).toBe('A-0000ABC8');
+    expect(j.supplier).toBe('edf');
+    expect(j.billing).toEqual({ day: 3 });
+    expect(j.sources).toEqual([{ supplier: 'octopus', number: 'A-0000ABC7' }, { supplier: 'edf', number: 'A-0000ABC8' }]);
+  });
+  it('with gas only so far, makes gas the home account', () => {
+    const j = joinAccounts([octopusGas]);
+    expect(j.import).toBeNull();
+    expect(j.gas.src).toBe(0);
+    expect(j.number).toBe('A-0000ABC7');
+  });
+  it('where both have electricity, takes the one supplying now (a switch is joined in PR 3)', () => {
+    const before = { supplier: 'octopus', info: { ...edfPower.info, number: 'A-0000ABC7', import: { mpan: '2600000000001', agreements: ended, from: '2024-01-01' } } };
+    const j = joinAccounts([before, edfPower], Date.parse('2026-06-01T12:00:00Z'));
+    expect(j.import.src).toBe(1);
+  });
+});
+
+describe('each meter is asked of its own sign-in', () => {
+  function client(name) {
+    const calls = [];
+    return {
+      calls,
+      async measurements(number, mpan, _f, _t, dir) { calls.push(`${name}:${number}:${mpan}:${dir}`); return []; },
+      async measurementsBetween() { return []; },
+      async gasMeasurements(number, mprn) { calls.push(`${name}:${number}:${mprn}:gas`); return []; },
+      async publishedRates() { return []; },
+    };
+  }
+  it('asks EDF for the electricity and Octopus for the gas', async () => {
+    const octopus = client('octopus'), edf = client('edf');
+    const info = {
+      number: 'A-0000ABC8', supplier: 'edf',
+      import: { mpan: '2600000000001', agreements: [], from: null, src: 1 },
+      export: null,
+      gas: { mprn: '1234567890', agreements: [], from: null, src: 0 },
+      sources: [{ supplier: 'octopus', number: 'A-0000ABC7', client: octopus }, { supplier: 'edf', number: 'A-0000ABC8', client: edf }],
+    };
+    const d = new Data2(null, info);
+    await d.loadMonth({ start: '2026-11-01', end: '2026-12-01' });
+    expect(new Set(edf.calls)).toEqual(new Set(['edf:A-0000ABC8:2600000000001:CONSUMPTION']));
+    expect(new Set(octopus.calls)).toEqual(new Set(['octopus:A-0000ABC7:1234567890:gas']));
+  });
+});
+
+describe('the month cache with two sign-ins', () => {
+  const month = { start: '2026-11-01', end: '2026-12-01' };
+  it('names every account, so a month holds what they gave', () => {
+    const info = { number: 'A-0000ABC8', supplier: 'edf', import: { mpan: '2600000000001' }, export: null,
+      sources: [{ supplier: 'octopus', number: 'A-0000ABC7' }, { supplier: 'edf', number: 'A-0000ABC8' }] };
+    expect(monthKey(info, month)).toBe('A-0000ABC7+edf|A-0000ABC8|2600000000001||2026-11-01');
+  });
+  it('guard: one Octopus sign-in with gas keeps its key as it was', () => {
+    const info = { number: 'A-0000ABC7', supplier: 'octopus', import: { mpan: '2600000000001' }, export: null,
+      gas: { mprn: '1234567890' }, sources: [{ supplier: 'octopus', number: 'A-0000ABC7' }] };
+    expect(monthKey(info, month)).toBe('A-0000ABC7|2600000000001||2026-11-01');
+  });
+});
+
+describe('remembered sign-ins', () => {
+  it('reads one stored before EDF as Octopus\'s', () => {
+    expect(rememberedSignIns({ rt: 'r1', rtExp: 5, account: 'A-0000ABC7' }))
+      .toEqual([{ supplier: 'octopus', account: 'A-0000ABC7', rt: 'r1', rtExp: 5 }]);
+  });
+  it('reads the list, one per supplier', () => {
+    const r = { signIns: [{ supplier: 'octopus', account: 'A-0000ABC7', rt: 'r1', rtExp: 5 }, { supplier: 'edf', account: 'A-0000ABC8', rt: 'r2', rtExp: 6 }] };
+    expect(rememberedSignIns(r).map((x) => x.supplier)).toEqual(['octopus', 'edf']);
+  });
+  it('has nothing to sign in with when nothing is stored', () => {
+    expect(rememberedSignIns(null)).toEqual([]);
+    expect(rememberedSignIns({ billingDays: { 'A-0000ABC7': 3 } })).toEqual([]);
+  });
+});
+
+describe('a remembered sign-in that is refused', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('says so in words, naming the supplier', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ message: 'Invalid data.', extensions: { errorCode: 'KT-CT-1135' } }] }) }));
+    const err = await new Kraken('edf').signInWithRefreshToken('not-a-real-token').catch((e) => e);
+    expect(err.refused).toBe(true);
+    expect(err.message).toBe('EDF no longer accepts the sign-in remembered on this device. Sign in again.');
+  });
+});

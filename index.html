@@ -21,16 +21,17 @@
     <p class="promo">Got Home Assistant? Try <a href="https://github.com/RGx01/EMT" target="_blank" rel="noopener noreferrer"><strong>EMT</strong></a> for a richer experience
       <a class="ha-badge" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FRGx01%2FEMT" target="_blank" rel="noopener noreferrer"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add app repository to My Home Assistant" referrerpolicy="no-referrer"></a></p>
     <nav id="tabs" hidden>
-      <button type="button" data-tab="bills" class="tab active">Electric Bills</button>
-      <button type="button" data-tab="heatmap" class="tab">Electric Heatmap</button>
+      <button type="button" data-tab="bills" class="tab elec active">Electric Bills</button>
+      <button type="button" data-tab="heatmap" class="tab elec">Electric Heatmap</button>
       <button type="button" data-tab="gas" class="tab" id="tab-gas" hidden>Gas Heatmap</button>
     </nav>
+    <button type="button" id="add-supplier" class="link" hidden title="Gas and electricity from different suppliers, or another account">Add a supplier</button>
     <button type="button" id="forget" class="link" hidden>Sign out</button>
   </header>
 
   <main>
     <section id="signin" class="signin">
-      <h2>See your energy bills, half-hour by half-hour</h2>
+      <h2 id="signin-title">See your energy bills, half-hour by half-hour</h2>
       <p>Bill periods and day charts from your Octopus or EDF account, and a heatmap that shows the
         half-hours your supplier has no reading for.</p>
       <form id="key-form" autocomplete="off">
@@ -54,12 +55,13 @@
             kept: not in this browser, and not by EMT-Lite.</p>
         </div>
         <p class="hint" id="mode-switch" hidden><button type="button" class="link" id="use-password">Sign in with your email and password instead</button></p>
-        <label class="check"><input id="remember" type="checkbox"> Remember me on this device</label>
-        <p class="hint">Remembering stores your supplier’s refresh token in this browser, never your key or password.
+        <label class="check first-only"><input id="remember" type="checkbox"> Remember me on this device</label>
+        <p class="hint first-only">Remembering stores your supplier’s refresh token in this browser, never your key or password.
           “Sign out” forgets it.</p>
         <div class="actions">
           <button type="submit" class="primary">Show my bills</button>
-          <button type="button" id="demo">Try the demo</button>
+          <button type="button" id="demo" class="first-only">Try the demo</button>
+          <button type="button" id="cancel-add" hidden>Cancel</button>
         </div>
       </form>
       <p class="trust"><strong>Your key, or your password, goes from this browser to your supplier and nowhere else:</strong>
@@ -73,6 +75,7 @@
     </section>
 
     <section id="app" hidden>
+      <p id="notice" class="notice" role="status" hidden></p>
       <div id="status" class="status" aria-live="polite"></div>
       <div id="account-pick" hidden></div>
       <div id="view-bills"></div>
