@@ -11,36 +11,35 @@ can be explained.
 
 ## [Unreleased]
 
-- **No more shaking as a bill scrolls away.** The *Bill — … | Show Bill* strip now hangs just below the
-  bills bar instead of making it taller, which had moved the page and hidden the strip again, over and
-  over, at the point the bill card left the screen.
-
-- **Every note names the right supplier.** A day's *Provisional*, *Costs still arriving* and *Not
-  costed* notes, a bill card's notes and its VAT line, and the heatmap key now say EDF on EDF's days and
-  Octopus on Octopus's, from the agreement in force that day (an EDF day said "Octopus"). Octopus's House
-  / EV split is only mentioned for Octopus.
-- **The billing day is easier to find.** When your supplier does not give EMT-Lite your billing day,
-  the bills ask at once which day your bill starts, with *Keep the 1st* to stay as you are; and
-  *Change billing day* is a button now, not a faint link.
-- **Heatmaps free the old grids as they redraw.** A tester's heatmaps showed empty months; the likely
-  cause is the browser running short of canvas memory while months load. Not yet confirmed.
-
-- **A switch of supplier joins up.** If you moved from Octopus to EDF (or back, or left and returned),
-  add both accounts with **Add a supplier**: the meter's history comes from whichever supplied each day,
-  each day is priced at that supplier's tariff, and your bills follow the switch — the old supplier's
-  last bill ends on the switch date and the new one's first starts on it, each on its own billing day.
-
-- **Gas and electricity from different suppliers.** Signed in, choose **Add a supplier** and sign in to
-  the other one: electricity (bills and heatmap) comes from the account that has it, gas from the one
-  that has gas. Signing in to a gas-only account first shows the gas heatmap and says to add your
-  electricity supplier. With *Remember me*, each sign-in is remembered (its refresh token, never a key
-  or password); one that has expired is named, and the other still loads.
+## [2026.12.3] — 2026-12-07
 
 - **EMT-Lite works with EDF.** Choose EDF on the sign-in page and sign in with your EDF email and
   password, or with an EDF API key if you have one. Either is used once, for a short-lived token,
   and never kept; the page's security policy lets it connect to Octopus's and EDF's APIs and nowhere
   else. EDF GoElectric's rate line uses its 23:00–05:00 off-peak window. Octopus sign-ins work as
-  before. *Not yet tried on a real EDF account.*
+  before. First tried by an EDF customer with Octopus gas on 7 Dec 2026.
+- **Gas and electricity from different suppliers.** Signed in, choose **Add a supplier** and sign in to
+  the other one: electricity (bills and heatmap) comes from the account that has it, gas from the one
+  that has gas. Signing in to a gas-only account first shows the gas heatmap and says to add your
+  electricity supplier. With *Remember me*, each sign-in is remembered (its refresh token, never a key
+  or password); one that has expired is named, and the other still loads.
+- **A switch of supplier joins up.** If you moved from Octopus to EDF (or back, or left and returned),
+  add both accounts with **Add a supplier**: the meter's history comes from whichever supplied each day,
+  each day is priced at that supplier's tariff, and your bills follow the switch — the old supplier's
+  last bill ends on the switch date and the new one's first starts on it, each on its own billing day.
+  *Not yet tried on a real switch.*
+- **Every note names the right supplier.** A day's *Provisional*, *Costs still arriving* and *Not
+  costed* notes, a bill card's notes and its VAT line, and the heatmap key say EDF on EDF's days and
+  Octopus on Octopus's, from the agreement in force that day. Octopus's House / EV split is only
+  mentioned for Octopus.
+- **The billing day is easier to find.** When your supplier does not give EMT-Lite your billing day,
+  the bills ask at once which day your bill starts, with *Keep the 1st* to stay as you are; and
+  *Change billing day* is a button now, not a faint link.
+- **No more shaking as a bill scrolls away.** The *Bill — … | Show Bill* strip now hangs just below the
+  bills bar instead of making it taller, which had moved the page and hidden the strip again, over and
+  over, at the point the bill card left the screen.
+- **Heatmaps free the old grids as they redraw.** A tester's heatmaps showed empty months; the likely
+  cause is the browser running short of canvas memory while months load. Not yet confirmed.
 
 ## [2026.12.2] — 2026-12-02
 
@@ -173,7 +172,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.2...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.3...dev
+[2026.12.3]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.3
 [2026.12.2]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.2
 [2026.12.1]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.1
 [2026.12.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.0
