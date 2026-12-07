@@ -5,12 +5,12 @@ import {
   Chart, BarController, BarElement, LineController, LineElement, PointElement,
   LinearScale, CategoryScale, Tooltip, Legend,
 } from 'chart.js';
-import { billPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
+import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
 import { rateLine, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
-import { PROVISIONAL_DAYS, agileOn } from './data.js';
+import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
 
 export { PROVISIONAL_DAYS };
@@ -210,6 +210,15 @@ export class BillsView {
     if (this.mode === 'bill') {
       const b = this.data.info.billing;
       if (!b) return [];
+      // a switch of supplier: each one's bills, ending and starting on the switch date. The supplier
+      // now keeps the billing rule the page holds (the user may have set its day); the other its own.
+      const spans = supplySpans(this.data.info.import);
+      if (spans.length > 1) {
+        const now = this.data.info.import.src;
+        return switchedBillPeriods(spans.map((sp) => ({
+          from: sp.from, to: sp.to, billing: sp.src === now ? b : this.data.info.billings?.[sp.src] ?? null,
+        })), first, last);
+      }
       return billPeriods(b.anchor, b.months, first, last);
     }
     return calendarPeriods(this.mode, first, last);
