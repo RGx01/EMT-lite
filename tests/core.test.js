@@ -1736,3 +1736,40 @@ describe('bills across a switch', () => {
     expect(ps).toEqual([{ start: '2025-06-15', end: '2025-07-01' }, { start: '2025-07-01', end: '2025-08-01' }]);
   });
 });
+
+// ── EDF tester's feedback, Dec 2026: each day names its own supplier ──────────────────────────────
+
+import { dayNote as dayNote2, cardNotes as cardNotes2, vatNote as vatNote2 } from '../src/bills.js';
+
+describe('each day and bill names the supplier it was', () => {
+  const MPAN = '2600000000001';
+  const info = {
+    number: 'A-0000ABC8', supplier: 'edf',
+    import: { mpan: MPAN, src: 1, from: '2024-01-01', agreements: [
+      { validFrom: '2024-01-01T00:00:00Z', validTo: '2025-06-15T00:00:00+01:00', src: 0, tariff: {} },
+      { validFrom: '2025-06-15T00:00:00+01:00', validTo: null, src: 1, tariff: {} }] },
+    gas: { mprn: '1234567890', src: 0, from: '2024-01-01', agreements: [{ validFrom: '2024-01-01T00:00:00Z', validTo: null, tariff: {} }] },
+    sources: [{ supplier: 'octopus', number: 'A-0000ABC7' }, { supplier: 'edf', number: 'A-0000ABC8' }],
+  };
+  const d = new Data3(null, info);
+  it('reads the supplier from the agreement in force that day', () => {
+    expect(d.supplierOn('2025-06-14')).toBe('Octopus');
+    expect(d.supplierOn('2025-12-05')).toBe('EDF');
+    expect(d.supplierOn('2025-12-05', 'gas')).toBe('Octopus');
+    expect(d.supplierIn('2025-06-01', '2025-07-01')).toBe('Octopus and EDF');
+    expect(d.suppliersOf('import')).toBe('Octopus and EDF');
+    expect(d.suppliersOf('gas')).toBe('Octopus');
+  });
+  it('says EDF on an EDF day\'s provisional note, and leaves out Octopus\'s House / EV split', () => {
+    const n = dayNote2('2025-12-05', 0, 0, '2025-12-07', 'EDF');
+    expect(n.text).toBe('Provisional: EDF may still re-price this day. Smart-charge dispatches often land a day or two after the first costs.');
+  });
+  it('guard: an Octopus day reads as before', () => {
+    const n = dayNote2('2025-12-05', 0, 0, '2025-12-07');
+    expect(n.text).toBe('Provisional: Octopus may still re-price this day. Smart-charge dispatches and the House / EV split often land a day or two after the first costs.');
+  });
+  it('names the supplier on a bill card\'s notes', () => {
+    expect(cardNotes2({ missing: 2 }, 'EDF')[0].text).toBe('2 half-hours with no reading from EDF: this bill will look short. See the heatmap.');
+    expect(vatNote2({ business: false }, 'EDF')).toBe('VAT added to EDF’s ex-VAT costs by date (domestic rate).');
+  });
+});

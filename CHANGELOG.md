@@ -11,6 +11,16 @@ can be explained.
 
 ## [Unreleased]
 
+- **Every note names the right supplier.** A day's *Provisional*, *Costs still arriving* and *Not
+  costed* notes, a bill card's notes and its VAT line, and the heatmap key now say EDF on EDF's days and
+  Octopus on Octopus's, from the agreement in force that day (an EDF day said "Octopus"). Octopus's House
+  / EV split is only mentioned for Octopus.
+- **The billing day is easier to find.** When your supplier does not give EMT-Lite your billing day,
+  the bills ask at once which day your bill starts, with *Keep the 1st* to stay as you are; and
+  *Change billing day* is a button now, not a faint link.
+- **Heatmaps free the old grids as they redraw.** A tester's heatmaps showed empty months; the likely
+  cause is the browser running short of canvas memory while months load. Not yet confirmed.
+
 - **A switch of supplier joins up.** If you moved from Octopus to EDF (or back, or left and returned),
   add both accounts with **Add a supplier**: the meter's history comes from whichever supplied each day,
   each day is priced at that supplier's tariff, and your bills follow the switch — the old supplier's
