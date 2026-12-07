@@ -119,8 +119,13 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 .bills-head-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
 .bills-modes, .bills-stepper { display: flex; gap: 6px; align-items: center; }
 .bills-stepper select { min-width: 200px; }
-.bill-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border);
-  margin-top: 8px; padding-top: 6px; font-size: 13px; }
+/* The strip hangs below the bar, over the days, rather than inside it: in the bar it made the bar
+   taller, which moved the bill card back into view, which hid the strip, which made the bar shorter
+   — the page shook as the bill scrolled away (Dec 2026). Over the days, the bar keeps its height. */
+.bill-strip { position: absolute; top: 100%; left: -1px; right: -1px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 6px 12px; font-size: 13px; background: var(--surface); border: 1px solid var(--border); border-top-style: dashed;
+  border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.bills-head:has(.bill-strip:not([hidden])) { border-radius: 0; }
 .bill-strip-label { font-weight: 600; color: var(--accent); }
 .bill-strip button { border-color: var(--accent); color: var(--accent); font-size: 12px; padding: 4px 12px; }
 .bills-where { margin: -4px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
