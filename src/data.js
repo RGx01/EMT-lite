@@ -1,7 +1,8 @@
 // Loading an account (design §5): who, which meters, the billing day, then the half-hours a month
 // at a time, newest first. Everything is held in memory; nothing is stored here.
 
-import { recoverCosts } from './octopus.js';
+import { recoverCosts } from './kraken.js';
+import { supplierOf } from './suppliers.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
 import { anchorFromBillingDay } from './periods.js';
@@ -89,6 +90,98 @@ export function describeAccount(number, acc, today = todayKey()) {
   const billing = bo.periodStartDay ? billingFromDay(bo.periodStartDay, 'octopus', today, months) : null;
   const vat = accountVat(acc?.accountType, imp ? meterOf(imp).agreements : [], now);
   return { number, import: imp && meterOf(imp), export: exp && meterOf(exp), gas, billing, vat };
+}
+
+/**
+ * One view over several sign-ins (docs/suppliers-design.md §5.3–5.4): electricity from one supplier,
+ * gas from another. `accounts` is [{ supplier, info }], `info` from describeAccount. Import, export
+ * and gas are each taken from the account that has them; where more than one does, the one with an
+ * agreement in force now (a switch's history joining is PR 3), else the first. Each meter carries
+ * `src`, the index of its account, so its half-hours are asked of that sign-in. The billing rule and
+ * VAT are the import account's: the electricity bill is its supplier's. Pure.
+ */
+export function joinAccounts(accounts, now = Date.now()) {
+  const imp = joinMeter(accounts, 'import', now), exp = joinMeter(accounts, 'export', now), gas = joinMeter(accounts, 'gas', now);
+  const home = (imp || gas)?.src ?? 0;
+  const h = accounts[home].info;
+  return {
+    number: h.number,
+    supplier: accounts[home].supplier,
+    import: imp,
+    export: exp,
+    gas,
+    billing: h.billing ?? null,
+    // each account's own billing rule, for the bills either side of a switch (switchedBillPeriods)
+    billings: accounts.map((a) => a.info.billing ?? null),
+    // VAT is the electricity account's now: a domestic account on either side is on the calendar, so a
+    // switch moves nothing; a business account joined to a domestic one is not handled (§5.6)
+    vat: h.vat,
+    sources: accounts.map((a) => ({ supplier: a.supplier, number: a.info.number })),
+  };
+}
+
+const msOf = (iso) => (iso ? Date.parse(iso) : -Infinity);
+const idOf = (kind, m) => (kind === 'gas' ? m.mprn : m.mpan);
+
+/**
+ * One kind of meter (import, export or gas) across the accounts (docs/suppliers-design.md §5.4): the
+ * one with an agreement in force now, else the first; and if another account lists the SAME meter
+ * (MPAN or MPRN: a switch, or leaving a supplier and coming back), its agreements joined in, each
+ * tagged `src`, sorted, a later one winning from its start where two overlap. `src` on the meter is
+ * the account supplying it now. Pure.
+ */
+export function joinMeter(accounts, kind, now = Date.now()) {
+  const has = accounts.map((a, i) => ({ m: a.info[kind], i })).filter((x) => x.m);
+  if (!has.length) return null;
+  // in force now; where two are (an old supplier still listing its agreement as open), the one that
+  // started last supplies now
+  const inForce = has.map((x) => ({ ...x, a: agreementAt(x.m.agreements, now) })).filter((x) => x.a)
+    .sort((p, q) => msOf(q.a.validFrom) - msOf(p.a.validFrom));
+  const chosen = inForce[0] || has[0];
+  const same = has.filter((x) => idOf(kind, x.m) === idOf(kind, chosen.m));
+  if (same.length === 1) return { ...chosen.m, src: chosen.i };
+  const ags = same.flatMap((x) => (x.m.agreements || []).map((a) => ({ ...a, src: x.i })))
+    .sort((a, b) => msOf(a.validFrom) - msOf(b.validFrom));
+  for (let k = 0; k + 1 < ags.length; k++) {
+    const next = ags[k + 1].validFrom;
+    const ends = ags[k].validTo ? msOf(ags[k].validTo) : Infinity;
+    if (next && ends > msOf(next)) ags[k] = { ...ags[k], validTo: next };    // runs on past the next: it ends there
+  }
+  return { ...chosen.m, agreements: ags, from: dateKey(ags[0]?.validFrom), src: chosen.i };
+}
+
+/** Who supplied a meter when: runs of its agreements by account, [{ src, from, to }] as local day
+ *  keys, `to` exclusive or null while it runs. One run for a meter only one account has. Pure. */
+export function supplySpans(meter) {
+  if (!meter) return [];
+  // a zero-length blip (EMT v5 #53) supplied nothing
+  const ags = (meter.agreements || []).filter((a) => a.src != null && !(a.validTo && msOf(a.validTo) <= msOf(a.validFrom)));
+  if (!ags.length) return [{ src: meter.src ?? null, from: meter.from ?? null, to: null }];
+  const out = [];
+  for (const a of ags) {
+    const from = dateKey(a.validFrom), to = a.validTo ? dateKey(a.validTo) : null;
+    const last = out.at(-1);
+    if (last && last.src === a.src) last.to = to;
+    else out.push({ src: a.src, from, to });
+  }
+  return out;
+}
+
+/** A month's windows cut where the supplier changes, each piece with the account to ask (`src`):
+ *  the one supplying its first day, else the next to supply (days before any supply, as one supplier
+ *  alone asks them today), else the last. Pure. */
+export function piecesBySupplier(windows, spans) {
+  if (spans.length <= 1) return windows.map((w) => ({ ...w, src: spans[0]?.src ?? null }));
+  const cuts = spans.flatMap((sp) => [sp.from, sp.to]).filter(Boolean);
+  const srcOn = (k) => (spans.find((sp) => (!sp.from || sp.from <= k) && (!sp.to || k < sp.to))
+    || spans.find((sp) => sp.from && sp.from > k) || spans.at(-1)).src;
+  const out = [];
+  for (const w of windows) {
+    const inside = [...new Set(cuts.filter((c) => c > w.start && c < w.end))].sort();
+    let start = w.start;
+    for (const c of [...inside, w.end]) { out.push({ start, end: c, src: srcOn(start) }); start = c; }
+  }
+  return out;
 }
 
 export const DEFAULT_BILLING_DAY = 1;
@@ -195,6 +288,30 @@ export class AccountData {
     return olderMayExist(froms, oldest, Boolean(batch?.length) && !this.readingsIn(batch));
   }
 
+  /** Who supplied a meter on a day, by name: the account of the agreement in force at local noon,
+   *  else the meter's (supplying now), else the page's. "Octopus" for the demo and one sign-in of it. */
+  supplierOn(dayKey, kind = 'import') {
+    const m = this.info[kind];
+    const a = agreementAt(m?.agreements, midnight(dayKey) + 12 * 3600000);
+    const src = a?.src ?? m?.src;
+    const id = (src != null ? this.info.sources?.[src]?.supplier : null) ?? this.info.supplier;
+    return supplierOf(id).name;
+  }
+
+  /** Every supplier of a meter, by name ("Octopus and EDF" across a switch). */
+  suppliersOf(kind = 'import') {
+    const ids = supplySpans(this.info[kind]).map((sp) => (sp.src != null ? this.info.sources?.[sp.src]?.supplier : null) ?? this.info.supplier);
+    return [...new Set(ids.map((id) => supplierOf(id).name))].join(' and ') || supplierOf(this.info.supplier).name;
+  }
+
+  /** Who supplied the electricity over [start, end) days: one name, or "Octopus and EDF" across a
+   *  switch (a calendar month or year can span one; a bill period is cut at it). */
+  supplierIn(start, end, kind = 'import') {
+    const names = new Set();
+    for (let k = start; k < end; k = addDays(k, 1)) names.add(this.supplierOn(k, kind));
+    return [...names].join(' and ');
+  }
+
   /** The import tariff in force on a day (its agreement at local noon), or null. */
   tariffOn(dayKey) {
     return agreementAt(this.info.import?.agreements, midnight(dayKey) + 12 * 3600000)?.tariff || null;
@@ -233,12 +350,40 @@ export class AccountData {
     return 'octopus';
   }
 
+  /** Who to ask for a meter's half-hours: its own sign-in (joinAccounts' `src`), else the one client
+   *  this was built with (one sign-in, the demo, the tests). */
+  via(kind, src = this.info[kind]?.src) {
+    const s = src != null ? this.info.sources?.[src] : null;
+    return s?.client ? { octo: s.client, number: s.number } : { octo: this.octo, number: this.info.number };
+  }
+
+  /** A meter's half-hours for `windows`, each piece asked of the account supplying it (one account
+   *  for a meter not switched), and, for import, its missing costs recovered from that same account,
+   *  from its own supply start. */
+  async _askMeter(kind, windows, ask, recover = null) {
+    const meter = this.info[kind];
+    const spans = supplySpans(meter);
+    const pieces = piecesBySupplier(windows, spans);
+    const bySrc = new Map();
+    for (const p of pieces) bySrc.set(p.src, [...(bySrc.get(p.src) || []), p]);
+    const parts = await Promise.all([...bySrc].map(async ([src, ps]) => {
+      const via = this.via(kind, src);
+      const got = (await Promise.all(ps.map((w) => ask(via, w)))).flat();
+      if (recover) {
+        const from = spans.length > 1 ? spans.find((sp) => sp.src === src)?.from ?? meter.from : meter.from;
+        await recover(via, got, from);
+      }
+      return got;
+    }));
+    return parts.flat();
+  }
+
   /** A month's gas half-hours, in the same 10-day windows as electricity, or [] without gas. */
   async _fetchGas(month) {
     const g = this.info.gas;
     if (!g) return [];
     const windows = dayWindows(month.start, month.end, WINDOW_DAYS);
-    return (await Promise.all(windows.map((w) => this.octo.gasMeasurements(this.info.number, g.mprn, w.start, w.end)))).flat();
+    return this._askMeter('gas', windows, ({ octo, number }, w) => octo.gasMeasurements(number, g.mprn, w.start, w.end));
   }
 
   _add(month, imp, exp, rates, gas = []) {
@@ -268,21 +413,22 @@ export class AccountData {
   }
 
   async _fetchMonth(month) {
-    const { number } = this.info;
     const imp = this.info.import;
     const windows = dayWindows(month.start, month.end, WINDOW_DAYS);
-    const fetchAll = async (mpan, dir) => (await Promise.all(
-      windows.map((w) => this.octo.measurements(number, mpan, w.start, w.end, dir)))).flat();
+    // each meter is asked of the sign-in supplying it (via): import and export may be two
+    // suppliers', and a month that holds a switch, two (docs/suppliers-design.md §5.5)
+    const measure = (mpan, dir) => ({ octo, number }, w) => octo.measurements(number, mpan, w.start, w.end, dir);
     const importing = imp ? (async () => {
-      const got = await fetchAll(imp.mpan, 'CONSUMPTION');
-      await recoverCosts(this.octo, number, imp.mpan, got, 'CONSUMPTION', dayKeyOf, Date.now(), imp.from);
+      const got = await this._askMeter('import', windows, measure(imp.mpan, 'CONSUMPTION'),
+        ({ octo, number }, part, from) => recoverCosts(octo, number, imp.mpan, part, 'CONSUMPTION', dayKeyOf, Date.now(), from));
       const ag = agreementAt(imp.agreements, midnight(month.start) + 15 * 86400000);
       const t = ag?.tariff;
       const rates = t?.productCode && /AGILE/i.test(t.productCode)
-        ? await this.octo.publishedRates(t.productCode, t.tariffCode, month.start, month.end) : [];
+        ? await this.via('import', ag.src ?? imp.src).octo.publishedRates(t.productCode, t.tariffCode, month.start, month.end) : [];
       return { got, rates };
     })() : Promise.resolve(null);
-    const exporting = this.info.export ? fetchAll(this.info.export.mpan, 'GENERATION') : Promise.resolve(null);
+    const exporting = this.info.export
+      ? this._askMeter('export', windows, measure(this.info.export.mpan, 'GENERATION')) : Promise.resolve(null);
     const [i, e, gas] = await Promise.all([importing, exporting, this._fetchGas(month)]);
     // nothing is added until the whole month is in, so a month is never half shown. A rate's
     // open end (Infinity) is stored as null: IndexedDB keeps it, but plainly.

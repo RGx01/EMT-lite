@@ -49,6 +49,19 @@ export const GAS_MEASUREMENTS = `query gas($n: String!, $mprn: String!, $start: 
           pageInfo { hasNextPage endCursor } } } } }`;
 
 /** Every document, by name, for the schema check. */
+/** The input fields EMT-Lite sends in a variable, which document validation never sees (the sign-in's
+ *  `$input`): the Kraken check looks each one up itself (docs/suppliers-design.md §2.3). A field is
+ *  null, or the reason its deprecation is accepted: email and password were deprecated before EMT-Lite
+ *  used them, as the fallback for an EDF customer with no key; a removal still fails the check. */
+export const SENT_INPUTS = {
+  ObtainJSONWebTokenInput: {
+    APIKey: null,
+    refreshToken: null,
+    email: 'the EDF fallback, deprecated already (docs/suppliers-design.md §2.3)',
+    password: 'the EDF fallback, deprecated already (docs/suppliers-design.md §2.3)',
+  },
+};
+
 export const ALL_DOCUMENTS = {
   obtainKrakenToken: TOKEN_MUTATION,
   accountNumbers: ACCOUNT_NUMBERS,
