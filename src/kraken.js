@@ -69,8 +69,15 @@ export class Kraken {
     }
   }
 
+  /** A remembered sign-in. A refusal (revoked, or past its life) says so in words, not Kraken's. */
   async signInWithRefreshToken(refreshToken) {
-    await this._obtain({ refreshToken });
+    try {
+      await this._obtain({ refreshToken });
+    } catch (e) {
+      if (e.status != null || e.code === 'KT-CT-1199') throw e;
+      throw new KrakenError(`${this.supplier.name} no longer accepts the sign-in remembered on this device. Sign in again.`,
+        { code: e.code, refused: true });
+    }
   }
 
   async _obtain(input) {

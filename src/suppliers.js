@@ -30,3 +30,11 @@ export const DEFAULT_SUPPLIER = 'octopus';
 
 /** The supplier for an id, Octopus for anything unknown (a remembered sign-in from before EDF). */
 export const supplierOf = (id) => SUPPLIERS[id] || SUPPLIERS[DEFAULT_SUPPLIER];
+
+/** The remembered sign-ins, [{ supplier, account, rt, rtExp }], from what Remember me stored
+ *  (src/main.js, docs/suppliers-design.md §5.7). One stored before EDF (a single `rt`, no supplier)
+ *  is read as Octopus's. Pure. */
+export function rememberedSignIns(r) {
+  if (Array.isArray(r?.signIns)) return r.signIns.filter((x) => x?.rt);
+  return r?.rt ? [{ supplier: supplierOf(r.supplier).id, account: r.account ?? null, rt: r.rt, rtExp: r.rtExp ?? null }] : [];
+}

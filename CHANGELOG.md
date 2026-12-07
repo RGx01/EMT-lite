@@ -11,6 +11,12 @@ can be explained.
 
 ## [Unreleased]
 
+- **Gas and electricity from different suppliers.** Signed in, choose **Add a supplier** and sign in to
+  the other one: electricity (bills and heatmap) comes from the account that has it, gas from the one
+  that has gas. Signing in to a gas-only account first shows the gas heatmap and says to add your
+  electricity supplier. With *Remember me*, each sign-in is remembered (its refresh token, never a key
+  or password); one that has expired is named, and the other still loads.
+
 - **EMT-Lite works with EDF.** Choose EDF on the sign-in page and sign in with your EDF email and
   password, or with an EDF API key if you have one. Either is used once, for a short-lived token,
   and never kept; the page's security policy lets it connect to Octopus's and EDF's APIs and nowhere

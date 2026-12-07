@@ -91,6 +91,36 @@ export function describeAccount(number, acc, today = todayKey()) {
   return { number, import: imp && meterOf(imp), export: exp && meterOf(exp), gas, billing, vat };
 }
 
+/**
+ * One view over several sign-ins (docs/suppliers-design.md §5.3–5.4): electricity from one supplier,
+ * gas from another. `accounts` is [{ supplier, info }], `info` from describeAccount. Import, export
+ * and gas are each taken from the account that has them; where more than one does, the one with an
+ * agreement in force now (a switch's history joining is PR 3), else the first. Each meter carries
+ * `src`, the index of its account, so its half-hours are asked of that sign-in. The billing rule and
+ * VAT are the import account's: the electricity bill is its supplier's. Pure.
+ */
+export function joinAccounts(accounts, now = Date.now()) {
+  const live = (m) => !!agreementAt(m.agreements, now);
+  const pick = (kind) => {
+    const has = accounts.map((a, i) => ({ m: a.info[kind], i })).filter((x) => x.m);
+    return has.find((x) => live(x.m)) || has[0] || null;
+  };
+  const imp = pick('import'), exp = pick('export'), gas = pick('gas');
+  const home = (imp || gas)?.i ?? 0;
+  const at = (x) => (x ? { ...x.m, src: x.i } : null);
+  const h = accounts[home].info;
+  return {
+    number: h.number,
+    supplier: accounts[home].supplier,
+    import: at(imp),
+    export: at(exp),
+    gas: at(gas),
+    billing: h.billing ?? null,
+    vat: h.vat,
+    sources: accounts.map((a) => ({ supplier: a.supplier, number: a.info.number })),
+  };
+}
+
 export const DEFAULT_BILLING_DAY = 1;
 
 export function billingFromDay(day, source, today = todayKey(), months = 1) {
@@ -233,12 +263,21 @@ export class AccountData {
     return 'octopus';
   }
 
+  /** Who to ask for a meter's half-hours: its own sign-in (joinAccounts' `src`), else the one client
+   *  this was built with (one sign-in, the demo, the tests). */
+  via(kind) {
+    const src = this.info[kind]?.src;
+    const s = src != null ? this.info.sources?.[src] : null;
+    return s?.client ? { octo: s.client, number: s.number } : { octo: this.octo, number: this.info.number };
+  }
+
   /** A month's gas half-hours, in the same 10-day windows as electricity, or [] without gas. */
   async _fetchGas(month) {
     const g = this.info.gas;
     if (!g) return [];
+    const { octo, number } = this.via('gas');
     const windows = dayWindows(month.start, month.end, WINDOW_DAYS);
-    return (await Promise.all(windows.map((w) => this.octo.gasMeasurements(this.info.number, g.mprn, w.start, w.end)))).flat();
+    return (await Promise.all(windows.map((w) => octo.gasMeasurements(number, g.mprn, w.start, w.end)))).flat();
   }
 
   _add(month, imp, exp, rates, gas = []) {
@@ -268,21 +307,22 @@ export class AccountData {
   }
 
   async _fetchMonth(month) {
-    const { number } = this.info;
     const imp = this.info.import;
     const windows = dayWindows(month.start, month.end, WINDOW_DAYS);
-    const fetchAll = async (mpan, dir) => (await Promise.all(
-      windows.map((w) => this.octo.measurements(number, mpan, w.start, w.end, dir)))).flat();
+    // each meter is asked of the sign-in it came from (via): import and export may be two suppliers'
+    const fetchAll = async ({ octo, number }, mpan, dir) => (await Promise.all(
+      windows.map((w) => octo.measurements(number, mpan, w.start, w.end, dir)))).flat();
     const importing = imp ? (async () => {
-      const got = await fetchAll(imp.mpan, 'CONSUMPTION');
-      await recoverCosts(this.octo, number, imp.mpan, got, 'CONSUMPTION', dayKeyOf, Date.now(), imp.from);
+      const src = this.via('import');
+      const got = await fetchAll(src, imp.mpan, 'CONSUMPTION');
+      await recoverCosts(src.octo, src.number, imp.mpan, got, 'CONSUMPTION', dayKeyOf, Date.now(), imp.from);
       const ag = agreementAt(imp.agreements, midnight(month.start) + 15 * 86400000);
       const t = ag?.tariff;
       const rates = t?.productCode && /AGILE/i.test(t.productCode)
-        ? await this.octo.publishedRates(t.productCode, t.tariffCode, month.start, month.end) : [];
+        ? await src.octo.publishedRates(t.productCode, t.tariffCode, month.start, month.end) : [];
       return { got, rates };
     })() : Promise.resolve(null);
-    const exporting = this.info.export ? fetchAll(this.info.export.mpan, 'GENERATION') : Promise.resolve(null);
+    const exporting = this.info.export ? fetchAll(this.via('export'), this.info.export.mpan, 'GENERATION') : Promise.resolve(null);
     const [i, e, gas] = await Promise.all([importing, exporting, this._fetchGas(month)]);
     // nothing is added until the whole month is in, so a month is never half shown. A rate's
     // open end (Infinity) is stored as null: IndexedDB keeps it, but plainly.

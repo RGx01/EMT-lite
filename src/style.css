@@ -38,7 +38,7 @@ main { flex: 1 0 auto; width: 100%; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .emt-logo img { filter: none; } }
 :root[data-theme="dark"] .emt-logo img { filter: none; }
 .top nav { display: flex; gap: 4px; margin-left: auto; }
-.top nav[hidden] + #forget { margin-left: auto; }
+.top nav[hidden] + #add-supplier, .top nav[hidden] + #add-supplier[hidden] + #forget { margin-left: auto; }
 .muted { color: var(--muted); }
 button, select, input { font: inherit; color: inherit; }
 button { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
@@ -62,6 +62,7 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 .trust { font-size: 13px; border-left: 3px solid var(--down); padding-left: 10px; margin-top: 20px; }
 .error { color: var(--up); font-weight: 600; }
 
+.notice { font-size: 13px; color: var(--warn); border-left: 3px solid var(--warn); padding-left: 10px; margin: 0 0 8px; }
 .status { font-size: 13px; color: var(--muted); min-height: 20px; margin-bottom: 8px; }
 .bills-bar, .bills-nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .bill-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
