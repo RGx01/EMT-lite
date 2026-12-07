@@ -1,7 +1,7 @@
 // Loading an account (design §5): who, which meters, the billing day, then the half-hours a month
 // at a time, newest first. Everything is held in memory; nothing is stored here.
 
-import { recoverCosts } from './octopus.js';
+import { recoverCosts } from './kraken.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
 import { anchorFromBillingDay } from './periods.js';

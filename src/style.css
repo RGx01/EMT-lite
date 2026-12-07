@@ -53,6 +53,10 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 .signin label { display: block; font-weight: 600; margin-top: 12px; }
 .signin input[type=password] { width: 100%; margin-top: 6px; }
 .signin .check { font-weight: 400; }
+.signin input[type=email] { width: 100%; margin-top: 6px; }
+.signin .supplier { border: none; padding: 0; margin: 12px 0 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.signin .supplier legend { font-weight: 600; padding: 0; margin-bottom: 4px; width: 100%; }
+.signin .supplier .check { display: inline-flex; gap: 6px; align-items: center; margin-top: 0; }
 .hint { font-size: 13px; color: var(--muted); margin: 4px 0; }
 .actions { display: flex; gap: 8px; margin-top: 16px; }
 .trust { font-size: 13px; border-left: 3px solid var(--down); padding-left: 10px; margin-top: 20px; }

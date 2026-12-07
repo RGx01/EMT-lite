@@ -1,8 +1,8 @@
 # Contributing to EMT-Lite
 
-EMT-Lite is a static page: an Octopus customer pastes an API key and sees their bills and the
-half-hours Octopus has no reading for. Everything runs in the browser, and the page talks only to
-Octopus's API, `api.oegb-kraken.energy`. Changes must keep it that way. [docs/design.md](docs/design.md) is the
+EMT-Lite is a static page: an Octopus or EDF customer signs in and sees their bills and the
+half-hours their supplier has no reading for. Everything runs in the browser, and the page talks only
+to the suppliers' APIs, `api.oegb-kraken.energy` (Octopus) and `api.edfgb-kraken.energy` (EDF). Changes must keep it that way. [docs/design.md](docs/design.md) is the
 living design: read the section a change touches, and update it in the same pull request.
 
 ## Reporting a problem
@@ -32,10 +32,11 @@ request to `dev` or `main` cannot merge until they pass.
 | CSP check | the built page, served with `public/_headers`, runs the demo in Chromium with no CSP violation, no console error, and no request to a host it should not reach | `npx playwright install chromium` once, then `npm run test:e2e` |
 | CodeQL | code scanning of the JavaScript and the workflows | — |
 | Changelog | a change to the page (`src/`, `index.html`, `public/`) adds a line to `CHANGELOG.md`, unless labelled `no-changelog`; a release bumps the version and dates its notes | `node scripts/changelog.js check VERSION` |
-| Kraken schema | only when a query changes: every GraphQL document validates against Octopus's live schema | `npm run check:kraken` |
+| Kraken schema | only when a query changes: every GraphQL document validates, and no sign-in input field it sends is gone or newly deprecated, on Octopus's and EDF's live schemas | `npm run check:kraken` |
 
 The Kraken schema check also runs **weekly**. It opens (or updates) one `kraken-schema` issue if
-Octopus deprecates or removes anything the page sends. Every GraphQL document lives in
+Octopus or EDF deprecates or removes anything the page sends, the sign-in's input fields included
+(`SENT_INPUTS`, which validating a document never sees). Every GraphQL document lives in
 `src/queries.js`, so the check sees exactly what the page sends: add new queries there, not inline.
 
 A regression test must fail on the code before the fix. Check that it does.

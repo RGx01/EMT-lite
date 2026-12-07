@@ -81,10 +81,18 @@ export function solid(rates, slots) {
 // Intelligent Octopus's fixed off-peak window, 23:30–05:30 local: slots 47 and 0–10.
 export const inIogWindow = (slot) => slot >= 47 || slot <= 10;
 
+// EDF GoElectric's off-peak window, 23:00–05:00 local: slots 46–47 and 0–9. GoElectric is EDF's
+// Intelligent (EMT's tester, Dec 2026: pre-SMB, no cap; EMT's `_is_intelligent_code` takes GOELEC).
+export const inGoElectricWindow = (slot) => slot >= 46 || slot <= 9;
+
 /** A tariff's fixed off-peak window as slot → bool, or null when it has none EMT-Lite knows.
- *  Intelligent Octopus (product codes with INTELLI, IOG and IOG-SMB alike): 23:30–05:30. */
+ *  Intelligent Octopus (product codes with INTELLI, IOG and IOG-SMB alike): 23:30–05:30.
+ *  EDF GoElectric (GOELEC, as in E-1R-EDF_EV_FIX_GOELEC_18M_HH-N): 23:00–05:00. */
 export function offWindowOf(tariff) {
-  return /INTELLI/i.test(String(tariff?.productCode || '')) ? inIogWindow : null;
+  const code = `${tariff?.productCode || ''} ${tariff?.tariffCode || ''}`;
+  if (/INTELLI/i.test(String(tariff?.productCode || ''))) return inIogWindow;
+  if (/GOELEC/i.test(code)) return inGoElectricWindow;
+  return null;
 }
 
 /**

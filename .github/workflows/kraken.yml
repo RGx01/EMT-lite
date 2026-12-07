@@ -1,7 +1,8 @@
 name: Kraken schema check
 
-# Validates every GraphQL document the page sends (src/queries.js) against Octopus's live Kraken
-# schema (scripts/check-kraken.mjs). Introspection needs no key; the job uses only GITHUB_TOKEN.
+# Validates every GraphQL document the page sends (src/queries.js), and the sign-in's input fields,
+# against each supplier's live Kraken schema — Octopus and EDF (src/suppliers.js;
+# scripts/check-kraken.mjs). Introspection needs no key; the job uses only GITHUB_TOKEN.
 #  - weekly: opens one `kraken-schema` issue for anything deprecated or no longer valid, or comments
 #    on the open one when the findings change; it does not fail for a deprecation.
 #  - on a pull request that changes a query or the check: fails if a document is invalid, so a field
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - src/queries.js
+      - src/suppliers.js
       - scripts/kraken-check.js
       - scripts/check-kraken.mjs
       - package-lock.json
