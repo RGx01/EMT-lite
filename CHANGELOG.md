@@ -11,6 +11,10 @@ can be explained.
 
 ## [Unreleased]
 
+- **No more shaking as a bill scrolls away.** The *Bill — … | Show Bill* strip now hangs just below the
+  bills bar instead of making it taller, which had moved the page and hidden the strip again, over and
+  over, at the point the bill card left the screen.
+
 - **Every note names the right supplier.** A day's *Provisional*, *Costs still arriving* and *Not
   costed* notes, a bill card's notes and its VAT line, and the heatmap key now say EDF on EDF's days and
   Octopus on Octopus's, from the agreement in force that day (an EDF day said "Octopus"). Octopus's House
