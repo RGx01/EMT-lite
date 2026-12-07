@@ -1,8 +1,9 @@
 # EMT-Lite
 
-Octopus Energy bills and a missing-data heatmap, drawn in the browser from your API key. The key
-goes from your browser to Octopus (`api.oegb-kraken.energy`) and nowhere else: the page is static files, and its
-Content-Security-Policy lets it connect only to Octopus.
+Octopus Energy and EDF bills and a missing-data heatmap, drawn in the browser from your API key (or,
+for EDF, your email and password). It goes from your browser to your supplier — Octopus
+(`api.oegb-kraken.energy`) or EDF (`api.edfgb-kraken.energy`) — and nowhere else: the page is static
+files, and its Content-Security-Policy lets it connect only to those two.
 
 The design is [docs/design.md](docs/design.md). What changed in each version is
 [CHANGELOG.md](CHANGELOG.md); the version you are on is in the page's footer.
@@ -15,7 +16,7 @@ npm test            # unit tests (Vitest)
 npm run build       # static output in dist/
 npm run preview     # serves dist/ on :4173 with the production headers from public/_headers
 npm run test:e2e    # the CSP check in Chromium (`npx playwright install chromium` once)
-npm run check:kraken  # the page's GraphQL queries against Octopus's live schema
+npm run check:kraken  # the page's GraphQL queries and sign-in fields against Octopus's and EDF's live schemas
 ```
 
 `npm run dev` serves the source with hot reload but **without** the CSP. Check anything
@@ -59,8 +60,9 @@ exists now, so later commands need no `--force`.
 
 | file | what |
 |---|---|
-| `src/octopus.js` | the only code that talks to Octopus: token, account, measurements, Agile rates |
-| `src/queries.js` | every GraphQL document the page sends, checked weekly against Octopus's schema |
+| `src/kraken.js` | the only code that talks to a supplier: token, account, measurements, Agile rates |
+| `src/suppliers.js` | the suppliers: Octopus and EDF, each its own Kraken host |
+| `src/queries.js` | every GraphQL document the page sends, checked weekly against each supplier's schema |
 | `src/data.js` | picks meters and the billing rule; loads months newest first |
 | `src/measurements.js` | Octopus measurement nodes → half-hours (pence, ex VAT) |
 | `src/time.js`, `src/vat.js` | UK local time; VAT by date (domestic) or the business rate |

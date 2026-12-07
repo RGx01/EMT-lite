@@ -48,6 +48,12 @@ model (design §2) holds.
 - EDF does **not publish** its export product (404 on REST). EMT-Lite reads published rates only for
   Agile (design §5.3), and Agile is Octopus's, so nothing on EDF asks REST for rates.
 - The tester's bills look identical to Octopus's (seen by the user, not shared).
+- **An EDF Home Assistant integration** ([stevekirtley/HomeAssistant-EDFEnergy](https://github.com/stevekirtley/HomeAssistant-EDFEnergy),
+  read 7 Dec 2026) has no OAuth. It signs in with email and password and **mints a key**
+  (`regenerateSecretKey`), warning that this *"replaces any existing EDF API key"*, then uses only the
+  key; or it takes "an existing key", such as one it minted before and shows in Home Assistant. It
+  points to no page on EDF's site that shows a key. So an EDF customer may well have no key to paste:
+  the password is likely the usual way in for EDF, the key for those who have one (§2.4).
 
 ### 2.3 OAuth: Kraken's "Auth Server" (checked 7 Dec 2026)
 

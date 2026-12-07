@@ -1,4 +1,5 @@
-import { Octopus } from './octopus.js';
+import { Kraken } from './kraken.js';
+import { supplierOf } from './suppliers.js';
 import { AccountData, describeAccount, monthsToLoad, provisionalMonths, DEFAULT_MONTHS, billingFromDay, chooseBilling } from './data.js';
 import { DemoOctopus, demoAccountInfo, DEMO_NUMBER } from './demo.js';
 import { deviceCache, deleteDeviceCache } from './cache.js';
@@ -17,7 +18,7 @@ import { isDark, toggleTheme, onThemeChange } from './theme.js';
 // The footer's version (vite.config.js), linking to CHANGELOG.md.
 document.getElementById('version').textContent = typeof __EMT_LITE_VERSION__ === 'string' ? __EMT_LITE_VERSION__ : '';
 
-// "Remember me" (design §4.4): Octopus's refresh token, the account number and a billing day the
+// "Remember me" (design §4.4): the supplier and its refresh token, the account number and a billing day the
 // user entered. Never the key. Nothing else is written to the browser, but for the light / dark
 // choice made with EMT's logo (src/theme.js).
 const STORE = 'emt-lite';
@@ -136,8 +137,11 @@ async function pickAccount(numbers) {
 
 function persist(extra = {}) {
   if (!keep || !octo?.refreshToken) return;
-  remember({ ...(remembered() || {}), rt: octo.refreshToken, rtExp: octo.refreshExp, ...extra });
+  remember({ ...(remembered() || {}), supplier: octo.supplier.id, rt: octo.refreshToken, rtExp: octo.refreshExp, ...extra });
 }
+
+/** The supplier signed in to, by name, for the page's messages; the demo is Octopus's. */
+const sup = () => octo?.supplier?.name || 'Octopus';
 
 async function start(o, info) {
   // the device cache only when the user asked to be remembered, and never for the demo
@@ -178,7 +182,7 @@ async function refreshRecent() {
   const months = provisionalMonths(mine.loaded);
   if (!months.length) return;
   loading = true;
-  status('Updating the last few days from Octopus…');
+  status(`Updating the last few days from ${sup()}…`);
   try {
     for (const m of months) { await mine.refreshMonth(m); if (data !== mine) return; }
     redraw();
@@ -196,7 +200,7 @@ async function loadMonthsNow(months, more = false) {
   const todo = months.filter((m) => !data.loaded.includes(m.start));
   let next = 0, done = 0, fromDevice = 0, failed = null;
   const mine = data;
-  status(`Loading ${todo.length} month${todo.length === 1 ? '' : 's'} from Octopus…`);
+  status(`Loading ${todo.length} month${todo.length === 1 ? '' : 's'} from ${sup()}…`);
   const worker = async () => {
     while (next < todo.length && !failed && data === mine) {
       const m = todo[next++];
@@ -215,11 +219,11 @@ async function loadMonthsNow(months, more = false) {
   if (data !== mine) return;                  // signed out meanwhile
   if (failed) { status(`Stopped: ${failed.message}`); return false; }
   const exp = octo?.refreshExp ? new Date(octo.refreshExp * 1000) : null;
-  const kept = fromDevice ? ` ${fromDevice} settled month${fromDevice === 1 ? '' : 's'} from this device, ${todo.length - fromDevice} from Octopus.` : '';
+  const kept = fromDevice ? ` ${fromDevice} settled month${fromDevice === 1 ? '' : 's'} from this device, ${todo.length - fromDevice} from ${sup()}.` : '';
   const older = mine.olderMayExist(more ? todo : null);
   if (!older && more) { mine.trimEmptyTail(); redraw(); }
   status((keep && exp ? `Up to date. Remembered on this device until ${exp.toLocaleDateString('en-GB')}.` : 'Up to date.') + kept
-    + (older ? '' : ' Octopus has no older readings.'));
+    + (older ? '' : ` ${sup()} has no older readings.`));
   $('more').hidden = !older;
   return older;
 }
@@ -230,10 +234,10 @@ async function loadMonthsNow(months, more = false) {
 let session = 0;
 const busy = (on) => { for (const b of [$('demo'), document.querySelector('#key-form [type=submit]')]) b.disabled = on; };
 
-async function signInAndLoad(signIn) {
+async function signInAndLoad(supplier, signIn) {
   showError('');
   const my = ++session;
-  const o = new Octopus();
+  const o = new Kraken(supplier);
   o.onTokens = () => { if (my === session) persist(); };
   octo = o;
   busy(true);
@@ -242,20 +246,20 @@ async function signInAndLoad(signIn) {
     if (my !== session) return;
     const numbers = await o.accountNumbers();
     if (my !== session) return;
-    if (!numbers.length) throw new Error('This key has no Octopus accounts.');
+    if (!numbers.length) throw new Error(`This sign-in has no ${o.supplier.name} accounts.`);
     signedIn('');
     const number = await pickAccount(numbers);
     persist({ account: number });
     status('Reading your account…');
     const acc = await o.accountInfo(number);
     if (my !== session) return;
-    const info = describeAccount(number, acc);
+    const info = { ...describeAccount(number, acc), supplier: o.supplier.id };
     if (!info.import) throw new Error('No electricity import meter on this account.');
     // Kraken's billing trigger, if the account has one, is a source for the billing day (design §5.2).
     const trigger = await o.billingTrigger(number).catch(() => null);
     if (my !== session) return;
     info.billing = chooseBilling({ userDay: remembered()?.billingDays?.[number] ?? null, info, trigger });
-    $('who').textContent = number;
+    $('who').textContent = `${o.supplier.name} ${number}`;
     busy(false);
     await start(o, info);
   } catch (e) {
@@ -267,14 +271,51 @@ async function signInAndLoad(signIn) {
   }
 }
 
+// The sign-in form: a supplier, then its API key, or (EDF) email and password as a fallback
+// (docs/suppliers-design.md §3, §5.8). Whatever is typed is cleared before the request goes.
+const chosen = () => document.querySelector('#key-form [name=supplier]:checked')?.value || 'octopus';
+let byPassword = false;
+const keyLink = $('key-page');       // held here: a supplier with no key page takes it out of the hint
+function showSupplier() {
+  const s = supplierOf(chosen());
+  if (!s.password) byPassword = false;
+  for (const el of document.querySelectorAll('#key-form .sup-name')) el.textContent = s.name;
+  const link = keyLink;
+  if (s.keyPage) {
+    link.href = s.keyPage;
+    link.textContent = s.keyPageLabel;
+    $('key-hint').replaceChildren(`Find it in your ${s.name} account under `, link, '.');
+  } else {
+    $('key-hint').textContent = `Find it in your ${s.name} online account.`;
+  }
+  $('by-key').hidden = byPassword;
+  $('by-password').hidden = !byPassword;
+  $('key').required = !byPassword;
+  $('email').required = $('password').required = byPassword;
+  $('mode-switch').hidden = !s.password;
+  $('use-password').textContent = byPassword ? 'Sign in with your API key instead' : 'No API key? Sign in with your email and password';
+}
+for (const r of document.querySelectorAll('#key-form [name=supplier]')) r.addEventListener('change', showSupplier);
+$('use-password').addEventListener('click', () => { byPassword = !byPassword; showSupplier(); });
+showSupplier();
+
 $('key-form').addEventListener('submit', (e) => {
   e.preventDefault();
   keep = $('remember').checked;
   // not remembering: nothing from an earlier remembered visit stays on this device
   if (!keep) forgetDevice();
-  const key = $('key').value;
-  $('key').value = '';
-  signInAndLoad((o) => o.signInWithKey(key));
+  const supplier = chosen();
+  if (byPassword) {
+    const email = $('email').value;
+    let password = $('password').value;
+    $('password').value = '';
+    // the closure lives as long as the load: it lets go of the password once it is sent
+    signInAndLoad(supplier, (o) => { const p = password; password = null; return o.signInWithPassword(email, p); });
+  } else {
+    const key = $('key').value;
+    $('key').value = '';
+    signInAndLoad(supplier, (o) => o.signInWithKey(key));
+  }
 });
 
 $('demo').addEventListener('click', async () => {
@@ -321,7 +362,8 @@ const saved = remembered();
 if (saved?.rt && (!saved.rtExp || saved.rtExp * 1000 > Date.now())) {
   keep = true;
   $('remember').checked = true;
-  signInAndLoad((o) => o.signInWithRefreshToken(saved.rt));
+  // a sign-in remembered before EDF has no supplier: it was Octopus's
+  signInAndLoad(supplierOf(saved.supplier).id, (o) => o.signInWithRefreshToken(saved.rt));
 } else if (saved) {
   forgetDevice();                 // the remembered sign-in has expired: forget its cache with it
 }

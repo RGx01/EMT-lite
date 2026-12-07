@@ -472,7 +472,7 @@ describe('10-day windows', () => {
   });
 });
 
-import { recoverCosts } from '../src/octopus.js';
+import { recoverCosts } from '../src/kraken.js';
 
 describe('cost recovery, in EMT\u2019s order', () => {
   const now = Date.parse('2026-11-25T12:00:00Z');
@@ -1424,5 +1424,114 @@ describe('the empty months at the far end go once Octopus has nothing older', ()
     for (const m of monthsToLoad(2)) d._add(m, [], [], []);
     d.trimEmptyTail();
     expect(d.shownMonths().length).toBe(2);
+  });
+});
+
+// ── EDF, and a supplier for each fuel: PR 1 (docs/suppliers-design.md §6) ─────────────────────────
+
+import { SUPPLIERS, supplierOf } from '../src/suppliers.js';
+import { Kraken, KrakenError } from '../src/kraken.js';
+import { offWindowOf, inGoElectricWindow } from '../src/rates.js';
+import { monthKey } from '../src/cache.js';
+import { SENT_INPUTS } from '../src/queries.js';
+import { buildSchema } from 'graphql';
+
+describe('suppliers', () => {
+  it('knows Octopus and EDF, each on its own Kraken host', () => {
+    expect(SUPPLIERS.octopus.api).toBe('https://api.oegb-kraken.energy');
+    expect(SUPPLIERS.edf.api).toBe('https://api.edfgb-kraken.energy');
+    expect(SUPPLIERS.edf.password).toBe(true);
+    expect(SUPPLIERS.octopus.password).toBe(false);
+  });
+  it('reads a sign-in remembered before EDF, with no supplier, as Octopus', () => {
+    expect(supplierOf(undefined).id).toBe('octopus');
+    expect(supplierOf('edf').id).toBe('edf');
+  });
+});
+
+describe('the Kraken client signs in at its own supplier', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const token = `x.${btoa(JSON.stringify({ exp: 4102444800 }))}.y`;
+  const answer = (body) => ({ ok: true, status: 200, json: async () => body });
+  function fetchWith(reply) {
+    const calls = [];
+    vi.stubGlobal('fetch', async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return reply(url, init); });
+    return calls;
+  }
+
+  it('asks EDF\'s host for an EDF sign-in, and Octopus\'s for Octopus', async () => {
+    const calls = fetchWith(() => answer({ data: { obtainKrakenToken: { token, refreshToken: 'r', refreshExpiresIn: 1 } } }));
+    await new Kraken('edf').signInWithKey('sk_live_x');
+    await new Kraken().signInWithKey('sk_live_y');
+    expect(calls.map((c) => c.url)).toEqual(['https://api.edfgb-kraken.energy/v1/graphql/', 'https://api.oegb-kraken.energy/v1/graphql/']);
+  });
+  it('sends the email and password once, and keeps neither', async () => {
+    const calls = fetchWith(() => answer({ data: { obtainKrakenToken: { token, refreshToken: 'r', refreshExpiresIn: 1 } } }));
+    const k = new Kraken('edf');
+    await k.signInWithPassword(' someone@example.com ', 'not-a-real-password');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.variables.input).toEqual({ email: 'someone@example.com', password: 'not-a-real-password' });
+    expect(k.token).toBe(token);
+    expect(JSON.stringify(k)).not.toContain('not-a-real-password');
+  });
+  it('says a refused password plainly, and asks once only', async () => {
+    const calls = fetchWith(() => answer({ errors: [{ message: 'Invalid data.', extensions: { errorCode: 'KT-CT-1139' } }] }));
+    const err = await new Kraken('edf').signInWithPassword('someone@example.com', 'wrong').catch((e) => e);
+    expect(err).toBeInstanceOf(KrakenError);
+    expect(err.refused).toBe(true);
+    expect(err.message).toBe('EDF did not accept that email and password. Check them, or sign in with your API key.');
+    expect(calls).toHaveLength(1);
+  });
+  it('does not call a supplier that is busy a refusal', async () => {
+    fetchWith(() => ({ ok: false, status: 503, json: async () => ({}) }));
+    vi.stubGlobal('setTimeout', (f) => { f(); return 0; });          // skip the retry waits
+    const err = await new Kraken('edf').signInWithPassword('someone@example.com', 'p').catch((e) => e);
+    expect(err.refused).toBe(false);
+    expect(err.message).toBe('EDF answered 503. Try again later.');
+  });
+});
+
+describe('EDF GoElectric\'s off-peak window', () => {
+  const slots = (f) => Array.from({ length: 48 }, (_, s) => s).filter(f);
+  it('is 23:00–05:00 for a GOELEC tariff', () => {
+    const w = offWindowOf({ productCode: 'EDF_EV_FIX_GOELEC_18M_HH', tariffCode: 'E-1R-EDF_EV_FIX_GOELEC_18M_HH-N' });
+    expect(w).toBe(inGoElectricWindow);
+    expect(slots(w)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 46, 47]);
+  });
+  it('guard: leaves Intelligent Octopus at 23:30–05:30, and other tariffs without one', () => {
+    expect(slots(offWindowOf({ productCode: 'INTELLI-VAR-24-10-29' }))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 47]);
+    expect(offWindowOf({ productCode: 'VAR-22-11-01' })).toBeNull();
+  });
+});
+
+describe('the month cache across suppliers', () => {
+  const month = { start: '2026-11-01', end: '2026-12-01' };
+  const info = { number: 'A-0000ABC7', import: { mpan: '2600000000001' }, export: { mpan: '2600000000002' } };
+  it('guard: keeps Octopus\'s keys as they were, so a remembered device keeps its cache', () => {
+    expect(monthKey(info, month)).toBe('A-0000ABC7|2600000000001|2600000000002|2026-11-01');
+    expect(monthKey({ ...info, supplier: 'octopus' }, month)).toBe('A-0000ABC7|2600000000001|2600000000002|2026-11-01');
+  });
+  it('puts the supplier first for EDF, whose account numbers are its own', () => {
+    expect(monthKey({ ...info, supplier: 'edf' }, month)).toBe('edf|A-0000ABC7|2600000000001|2600000000002|2026-11-01');
+  });
+});
+
+describe('the Kraken check looks at the sign-in\'s input fields too', () => {
+  const schema = (fields) => buildSchema(`input ObtainJSONWebTokenInput { ${fields} }
+    type Query { ok: Boolean }`);
+  const inputs = SENT_INPUTS;
+  it('passes the fields as they are today: email and password deprecated, and accepted', () => {
+    const s = schema('APIKey: String refreshToken: String email: String @deprecated(reason: "Use the Auth Server.") password: String @deprecated(reason: "Use the Auth Server.")');
+    expect(checkDocuments(s, {}, inputs)).toEqual([]);
+  });
+  it('reports the API key deprecated, which validating the documents alone missed', () => {
+    const s = schema('APIKey: String @deprecated(reason: "Keys go.") refreshToken: String email: String password: String');
+    expect(checkDocuments(s, {}, inputs)).toEqual([
+      { document: 'ObtainJSONWebTokenInput', kind: 'deprecated', message: 'input field ObtainJSONWebTokenInput.APIKey is deprecated: Keys go.' }]);
+  });
+  it('fails when a field the page sends is gone, accepted or not', () => {
+    const s = schema('APIKey: String refreshToken: String email: String');
+    expect(checkDocuments(s, {}, inputs)).toEqual([
+      { document: 'ObtainJSONWebTokenInput', kind: 'invalid', message: 'input field ObtainJSONWebTokenInput.password is gone' }]);
   });
 });

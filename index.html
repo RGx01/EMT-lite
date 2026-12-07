@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>EMT-Lite — your Octopus bills and missing data</title>
+  <title>EMT-Lite — your Octopus or EDF bills and missing data</title>
   <!-- EMT's tab icon with its teal turned pink (design §1). Files, not a data URI: Safari takes no
        data-URI icon and asks for /favicon.ico, which Cloudflare otherwise answers with this page. -->
   <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
@@ -30,27 +30,44 @@
 
   <main>
     <section id="signin" class="signin">
-      <h2>See your Octopus bills, half-hour by half-hour</h2>
-      <p>Bill periods and day charts from your Octopus account, and a heatmap that shows the half-hours
-        Octopus has no reading for.</p>
+      <h2>See your energy bills, half-hour by half-hour</h2>
+      <p>Bill periods and day charts from your Octopus or EDF account, and a heatmap that shows the
+        half-hours your supplier has no reading for.</p>
       <form id="key-form" autocomplete="off">
-        <label for="key">Your Octopus API key</label>
-        <input id="key" type="password" spellcheck="false" autocomplete="off" placeholder="sk_live_…" required>
-        <p class="hint">Find it in your Octopus account under
-          <a href="https://octopus.energy/dashboard/new/accounts/personal-details/api-access" target="_blank" rel="noopener noreferrer">Personal details → API access</a>.</p>
+        <fieldset class="supplier">
+          <legend>Your supplier</legend>
+          <label class="check"><input type="radio" name="supplier" value="octopus" checked> Octopus</label>
+          <label class="check"><input type="radio" name="supplier" value="edf"> EDF</label>
+        </fieldset>
+        <div id="by-key">
+          <label for="key">Your <span class="sup-name">Octopus</span> API key</label>
+          <input id="key" type="password" spellcheck="false" autocomplete="off" placeholder="sk_live_…" required>
+          <p class="hint" id="key-hint">Find it in your Octopus account under
+            <a id="key-page" href="https://octopus.energy/dashboard/new/accounts/personal-details/api-access" target="_blank" rel="noopener noreferrer">Personal details → API access</a>.</p>
+        </div>
+        <div id="by-password" hidden>
+          <label for="email">Email</label>
+          <input id="email" type="email" spellcheck="false" autocomplete="username">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password">
+          <p class="hint">Your <span class="sup-name">EDF</span> sign-in. It is used once, to get a token, and never kept.
+            <span class="sup-name">EDF</span> has marked this way of signing in as old: use your API key if you can.</p>
+        </div>
+        <p class="hint" id="mode-switch" hidden><button type="button" class="link" id="use-password">No API key? Sign in with your email and password</button></p>
         <label class="check"><input id="remember" type="checkbox"> Remember me on this device</label>
-        <p class="hint">Remembering stores Octopus’s refresh token in this browser, never your key.
+        <p class="hint">Remembering stores your supplier’s refresh token in this browser, never your key or password.
           “Sign out” forgets it.</p>
         <div class="actions">
           <button type="submit" class="primary">Show my bills</button>
           <button type="button" id="demo">Try the demo</button>
         </div>
       </form>
-      <p class="trust"><strong>Your key goes from this browser to Octopus (api.oegb-kraken.energy) and nowhere else.</strong>
-        This page has no server: it is static files, and its security policy lets it connect only to Octopus.
-        The key is swapped for a short-lived token at once and not kept.</p>
-      <p class="caveat">EMT-Lite works out your bills from Octopus’s half-hourly data. <strong>They are not your
-        bill</strong> and may contain mistakes: your Octopus statement is the one that counts. If something
+      <p class="trust"><strong>Your key, or your password, goes from this browser to your supplier and nowhere else:</strong>
+        Octopus (api.oegb-kraken.energy) or EDF (api.edfgb-kraken.energy). This page has no server: it is static
+        files, and its security policy lets it connect only to those two. The key or password is swapped for a
+        short-lived token at once and not kept.</p>
+      <p class="caveat">EMT-Lite works out your bills from your supplier’s half-hourly data. <strong>They are not your
+        bill</strong> and may contain mistakes: your supplier’s statement is the one that counts. If something
         looks wrong, please <a href="https://github.com/RGx01/EMT-lite/issues/new/choose" target="_blank" rel="noopener noreferrer">raise an issue</a>.</p>
       <p class="error" id="error" role="alert" hidden></p>
     </section>

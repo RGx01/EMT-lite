@@ -1,26 +1,28 @@
-// The only code that talks to Octopus (design §4, §5). Every request goes to api.oegb-kraken.energy,
-// Octopus's API address since Nov 2026 (design §2), which the page's CSP enforces as well.
+// The only code that talks to a supplier (design §4, §5). Each client is built for one supplier
+// (src/suppliers.js: Octopus at api.oegb-kraken.energy, EDF at api.edfgb-kraken.energy), and every
+// request goes to that supplier's host, which the page's CSP enforces as well.
 //
-// The API key is used once, for obtainKrakenToken, and is not kept: the page holds the token
-// (about an hour) and the refresh token. No mutation other than obtainKrakenToken is ever sent.
+// The API key, or an email and password (EDF, docs/suppliers-design.md §3), is used once, for
+// obtainKrakenToken, and is not kept: the page holds the token (about an hour) and the refresh token.
+// No mutation other than obtainKrakenToken is ever sent.
 
 import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measurementsQuery, GAS_MEASUREMENTS } from './queries.js';
 import { parseNode, parseGasNode } from './measurements.js';
 import { isoLocal, midnight, addDays, addMonths, parseKey, noon } from './time.js';
+import { supplierOf } from './suppliers.js';
 
-const GQL = 'https://api.oegb-kraken.energy/v1/graphql/';
-const REST = 'https://api.oegb-kraken.energy/v1';
 const RETRY_DELAYS = [1000, 2000, 4000, 8000];
 const PACE_MS = 400;               // between request starts: one account's limit is shared (design §5.4)
 const MAX_IN_FLIGHT = 4;           // small asks, a few at a time: EMT found big asks time out
 const REFRESH_SKEW_S = 120;
 
 
-export class OctopusError extends Error {
-  constructor(message, { code = null, status = null } = {}) {
+export class KrakenError extends Error {
+  constructor(message, { code = null, status = null, refused = false } = {}) {
     super(message);
     this.code = code;
     this.status = status;
+    this.refused = refused;
   }
 }
 
@@ -35,8 +37,11 @@ function jwtExp(token) {
   }
 }
 
-export class Octopus {
-  constructor() {
+export class Kraken {
+  constructor(supplier = 'octopus') {
+    this.supplier = supplierOf(supplier);
+    this.gqlUrl = `${this.supplier.api}/v1/graphql/`;
+    this.restUrl = `${this.supplier.api}/v1`;
     this.token = null;
     this.tokenExp = null;
     this.refreshToken = null;
@@ -50,6 +55,20 @@ export class Octopus {
     await this._obtain({ APIKey: String(apiKey).trim() });
   }
 
+  /** Email and password (EDF; deprecated on Kraken, so a fallback for a key, design §2.3). Used for
+   *  this one request and not kept. A refusal is never retried: repeated refused logins could lock
+   *  the customer's account (EMT's EDF design §4). */
+  async signInWithPassword(email, password) {
+    try {
+      await this._obtain({ email: String(email).trim(), password: String(password) });
+    } catch (e) {
+      // could not reach them, or they were busy (an HTTP status, or Kraken's rate limit): not a refusal
+      if (e.status != null || e.code === 'KT-CT-1199') throw e;
+      throw new KrakenError(`${this.supplier.name} did not accept that email and password. Check them, or sign in with your API key.`,
+        { code: e.code, refused: true });
+    }
+  }
+
   async signInWithRefreshToken(refreshToken) {
     await this._obtain({ refreshToken });
   }
@@ -57,7 +76,7 @@ export class Octopus {
   async _obtain(input) {
     const data = await this._post(TOKEN_MUTATION, { input }, false);
     const t = data.obtainKrakenToken;
-    if (!t?.token) throw new OctopusError('Octopus did not return a token.');
+    if (!t?.token) throw new KrakenError(`${this.supplier.name} did not return a token.`);
     this.token = t.token;
     this.tokenExp = jwtExp(t.token);
     this.refreshToken = t.refreshToken || null;
@@ -66,9 +85,9 @@ export class Octopus {
   }
 
   async _ensureToken() {
-    if (!this.token) throw new OctopusError('Not signed in.');
+    if (!this.token) throw new KrakenError('Not signed in.');
     if (this.tokenExp && Date.now() / 1000 > this.tokenExp - REFRESH_SKEW_S) {
-      if (!this.refreshToken) throw new OctopusError('Your Octopus session has expired. Paste your API key again.');
+      if (!this.refreshToken) throw new KrakenError(`Your ${this.supplier.name} session has expired. Sign in again.`);
       // requests run several at a time: the first to notice refreshes, the rest wait for it
       this._refreshing = this._refreshing || this._obtain({ refreshToken: this.refreshToken })
         .finally(() => { this._refreshing = null; });
@@ -83,7 +102,7 @@ export class Octopus {
   // ── transport ──────────────────────────────────────────────────────────────
 
   async gql(query, variables = {}) {
-    if (/^\s*mutation\b/.test(query)) throw new OctopusError('EMT-Lite sends no mutations.');
+    if (/^\s*mutation\b/.test(query)) throw new KrakenError('EMT-Lite sends no mutations.');
     await this._ensureToken();
     return this._post(query, variables, true);
   }
@@ -114,13 +133,13 @@ export class Octopus {
 
   async _postNow(query, variables, auth) {
     if (/^\s*mutation\b/.test(query) && query !== TOKEN_MUTATION) {
-      throw new OctopusError('EMT-Lite sends no mutations.');
+      throw new KrakenError('EMT-Lite sends no mutations.');
     }
     for (let attempt = 0; ; attempt++) {
       await this._pace();
       let res;
       try {
-        res = await fetch(GQL, {
+        res = await fetch(this.gqlUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: this.token } : {}) },
           body: JSON.stringify({ query, variables }),
@@ -129,11 +148,11 @@ export class Octopus {
         });
       } catch (e) {
         if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
-        throw new OctopusError('Could not reach Octopus. Check your connection.');
+        throw new KrakenError(`Could not reach ${this.supplier.name}. Check your connection.`, { status: 0 });
       }
       if (res.status === 429 || res.status >= 500) {
         if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
-        throw new OctopusError(`Octopus answered ${res.status}. Try again later.`, { status: res.status });
+        throw new KrakenError(`${this.supplier.name} answered ${res.status}. Try again later.`, { status: res.status });
       }
       const body = await res.json().catch(() => ({}));
       const errors = body.errors || [];
@@ -143,7 +162,7 @@ export class Octopus {
           await sleep(RETRY_DELAYS[attempt] * 4);
           continue;
         }
-        throw new OctopusError(errors[0]?.message || 'Octopus returned an error.', { code });
+        throw new KrakenError(errors[0]?.message || `${this.supplier.name} returned an error.`, { code });
       }
       return body.data || {};
     }
@@ -208,8 +227,10 @@ export class Octopus {
     return out;
   }
 
-  /** Agile's published unit rates, ex VAT, p/kWh. Public: no key or token is sent. */
+  /** Agile's published unit rates, ex VAT, p/kWh. Public: no key or token is sent. Agile is
+   *  Octopus's, and only an Agile tariff asks (data.js). */
   async publishedRates(productCode, tariffCode, fromKey, toKey) {
+    const REST = this.restUrl;
     const out = [];
     let url = `${REST}/products/${encodeURIComponent(productCode)}/electricity-tariffs/${encodeURIComponent(tariffCode)}`
       + `/standard-unit-rates/?page_size=1500&period_from=${encodeURIComponent(new Date(midnight(fromKey)).toISOString())}`
@@ -218,7 +239,7 @@ export class Octopus {
       await this._pace();
       const body = await this._slot(async () => {
         const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-        if (!res.ok) throw new OctopusError(`Octopus answered ${res.status} for published rates.`, { status: res.status });
+        if (!res.ok) throw new KrakenError(`${this.supplier.name} answered ${res.status} for published rates.`, { status: res.status });
         return res.json();
       });
       out.push(...(body.results || []));

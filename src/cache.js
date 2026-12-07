@@ -19,8 +19,11 @@ export function reusable(entry, month) {
   return !!entry && entry.shape === CACHE_SHAPE && Number(entry.fetchedAt) >= midnight(addDays(month.end, SETTLE_DAYS));
 }
 
+/** A month's key: account, meters and month, with the supplier first for any but Octopus (account
+ *  numbers are each supplier's own, so two can match; Octopus's keys stay as they were). */
 export function monthKey(info, month) {
-  return [info.number, info.import?.mpan || '', info.export?.mpan || '', month.start].join('|');
+  const head = info.supplier && info.supplier !== 'octopus' ? [info.supplier] : [];
+  return [...head, info.number, info.import?.mpan || '', info.export?.mpan || '', month.start].join('|');
 }
 
 /** In memory, for tests. */

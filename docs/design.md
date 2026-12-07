@@ -124,7 +124,9 @@ developer.octopus.energy redirects (301) to developer.oegb-kraken.energy; the ne
 and REST as Kraken, with an Amazon certificate for `api.oegb-kraken.energy`; and it allows any origin
 (`Access-Control-Allow-Origin: *`, `authorization` and `content-type`, `POST`), as the old one did.
 
-So the key goes from the user's browser to Octopus at `api.oegb-kraken.energy` and nowhere else. EMT-Lite's host
+So the key goes from the user's browser to Octopus at `api.oegb-kraken.energy` and nowhere else.
+**Since EDF (docs/suppliers-design.md, Dec 2026):** to the supplier the user chose — Octopus, or EDF at
+`api.edfgb-kraken.energy`, where an email and password may stand in for the key — and nowhere else. EMT-Lite's host
 never sees it, never logs it, and has nothing to leak. That is what the page tells the user, in one
 line beside the key field, and the open source code lets them check it.
 
@@ -155,10 +157,10 @@ commit that was tested here, and Cloudflare needs no access to the repository. T
 
 1. **Content-Security-Policy**, as a response header:
    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://my.home-assistant.io;
-   connect-src https://api.oegb-kraken.energy; font-src 'self'; frame-ancestors 'none';
+   connect-src https://api.oegb-kraken.energy https://api.edfgb-kraken.energy; font-src 'self'; frame-ancestors 'none';
    base-uri 'none'; form-action 'none'`.
    `connect-src` is the key line: even code injected into the page could not send the key anywhere
-   but Octopus. `img-src` also allows `my.home-assistant.io`, for Home Assistant's official
+   but the suppliers (Octopus, EDF). `img-src` also allows `my.home-assistant.io`, for Home Assistant's official
    *Add app repository to My* badge on the EMT advert, linked as EMT's README links it: the
    visitor's browser fetches that image (no referrer), and an image request cannot carry the key.
 2. **No third-party code at runtime.** No analytics, no CDN. EMT loads Chart.js and
