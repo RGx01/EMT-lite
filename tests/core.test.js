@@ -1641,3 +1641,98 @@ describe('a remembered sign-in that is refused', () => {
     expect(err.message).toBe('EDF no longer accepts the sign-in remembered on this device. Sign in again.');
   });
 });
+
+// ── A switch of supplier, joined by date: PR 3 (docs/suppliers-design.md §5.4–5.6) ────────────────
+
+import { joinMeter, supplySpans, piecesBySupplier, AccountData as Data3 } from '../src/data.js';
+import { switchedBillPeriods } from '../src/periods.js';
+import { billingFromDay as billingDay3 } from '../src/data.js';
+
+describe('a switch: one meter on two accounts', () => {
+  const MPAN = '2600000000001';
+  // Octopus still lists its agreement as open; EDF supplies the same meter from 15 June 2025
+  const octopus = { supplier: 'octopus', info: { number: 'A-0000ABC7', import: { mpan: MPAN, from: '2024-01-01', agreements: [
+    { validFrom: '2024-01-01T00:00:00Z', validTo: null, tariff: { productCode: 'OCTO-FIX', tariffCode: 'E-1R-OCTO-FIX-A' } }] },
+  export: null, gas: null, billing: { day: 3 }, vat: { business: false } } };
+  const edf = { supplier: 'edf', info: { number: 'A-0000ABC8', import: { mpan: MPAN, from: '2025-06-15', agreements: [
+    { validFrom: '2025-06-15T00:00:00+01:00', validTo: null, tariff: { productCode: 'EDF_EV_FIX_GOELEC_18M_HH', tariffCode: 'E-1R-EDF_EV_FIX_GOELEC_18M_HH-N' } }] },
+  export: null, gas: null, billing: { day: 20 }, vat: { business: false } } };
+  const now = Date.parse('2025-09-01T12:00:00Z');
+
+  it('joins both accounts\' agreements, the earlier ending where the later starts', () => {
+    const m = joinMeter([octopus, edf], 'import', now);
+    expect(m.src).toBe(1);                                  // EDF supplies it now
+    expect(m.from).toBe('2024-01-01');                      // its history reaches back through Octopus
+    expect(m.agreements.map((a) => [a.src, a.validFrom, a.validTo])).toEqual([
+      [0, '2024-01-01T00:00:00Z', '2025-06-15T00:00:00+01:00'],
+      [1, '2025-06-15T00:00:00+01:00', null],
+    ]);
+    expect(supplySpans(m)).toEqual([{ src: 0, from: '2024-01-01', to: '2025-06-15' }, { src: 1, from: '2025-06-15', to: null }]);
+  });
+  it('a different meter on each account is a move, not a switch: the one supplied now, alone', () => {
+    const moved = { ...edf, info: { ...edf.info, import: { ...edf.info.import, mpan: '2600000000002' } } };
+    const m = joinMeter([octopus, moved], 'import', now);
+    expect(m.mpan).toBe('2600000000002');
+    expect(m.agreements).toHaveLength(1);
+    expect(supplySpans(m)).toHaveLength(1);
+  });
+  it('a zero-length blip supplies nothing', () => {
+    const blip = { supplier: 'edf', info: { ...edf.info, import: { mpan: MPAN, from: '2025-03-01', agreements: [
+      { validFrom: '2025-03-01T00:00:00Z', validTo: '2025-03-01T00:00:00Z', tariff: {} }] } } };
+    const m = joinMeter([octopus, blip], 'import', now);
+    expect(supplySpans(m).map((s) => s.src)).toEqual([0]);
+  });
+  it('cuts a month\'s windows at the switch, each piece for its own supplier', () => {
+    const spans = [{ src: 0, from: '2024-01-01', to: '2025-06-15' }, { src: 1, from: '2025-06-15', to: null }];
+    const windows = [{ start: '2025-06-01', end: '2025-06-11' }, { start: '2025-06-11', end: '2025-06-21' }, { start: '2025-06-21', end: '2025-07-01' }];
+    expect(piecesBySupplier(windows, spans)).toEqual([
+      { start: '2025-06-01', end: '2025-06-11', src: 0 },
+      { start: '2025-06-11', end: '2025-06-15', src: 0 },
+      { start: '2025-06-15', end: '2025-06-21', src: 1 },
+      { start: '2025-06-21', end: '2025-07-01', src: 1 },
+    ]);
+  });
+  it('asks Octopus for the days it supplied and EDF for the rest, in one month', async () => {
+    const calls = [];
+    const client = (name) => ({
+      async measurements(number, mpan, from, to) { calls.push(`${name}:${number}:${from}..${to}`); return []; },
+      async measurementsBetween() { return []; },
+      async publishedRates() { return []; },
+    });
+    const info = { number: 'A-0000ABC8', supplier: 'edf', import: joinMeter([octopus, edf], 'import', now), export: null, gas: null,
+      sources: [{ supplier: 'octopus', number: 'A-0000ABC7', client: client('octopus') }, { supplier: 'edf', number: 'A-0000ABC8', client: client('edf') }] };
+    await new Data3(null, info).loadMonth({ start: '2025-06-01', end: '2025-07-01' });
+    expect(calls.sort()).toEqual([
+      'edf:A-0000ABC8:2025-06-15..2025-06-21', 'edf:A-0000ABC8:2025-06-21..2025-07-01',
+      'octopus:A-0000ABC7:2025-06-01..2025-06-11', 'octopus:A-0000ABC7:2025-06-11..2025-06-15',
+    ]);
+  });
+  it('prices each day at the tariff of the supplier then', () => {
+    const d = new Data3(null, { number: 'A-0000ABC8', import: joinMeter([octopus, edf], 'import', now), export: null, gas: null });
+    expect(d.tariffOn('2025-06-14').productCode).toBe('OCTO-FIX');
+    expect(d.tariffOn('2025-06-15').productCode).toBe('EDF_EV_FIX_GOELEC_18M_HH');
+  });
+});
+
+describe('bills across a switch', () => {
+  const today = '2025-08-10';
+  const octo = billingDay3(3, 'octopus', today), edf = billingDay3(20, 'octopus', today);
+  it('end on the switch date, and start again on it with the new supplier\'s billing day', () => {
+    const ps = switchedBillPeriods([
+      { from: '2024-01-01', to: '2025-06-15', billing: octo },
+      { from: '2025-06-15', to: null, billing: edf },
+    ], '2025-05-01', today);
+    expect(ps).toEqual([
+      { start: '2025-05-01', end: '2025-05-03' },
+      { start: '2025-05-03', end: '2025-06-03' },
+      { start: '2025-06-03', end: '2025-06-15' },          // Octopus's last bill ends on the switch
+      { start: '2025-06-15', end: '2025-06-20' },          // EDF's first starts on it
+      { start: '2025-06-20', end: '2025-07-20' },
+      { start: '2025-07-20', end: '2025-08-20' },
+    ]);
+  });
+  it('a supplier with no billing rule gets calendar months', () => {
+    const ps = switchedBillPeriods([{ from: '2025-06-15', to: null, billing: null }], '2025-06-01', '2025-07-10');
+    expect(ps).toEqual([{ start: '2025-06-15', end: '2025-07-01' }, { start: '2025-07-01', end: '2025-08-01' }]);
+  });
+});

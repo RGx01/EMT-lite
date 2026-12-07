@@ -1,6 +1,6 @@
 # EMT-Lite — EDF, and a supplier for each fuel
 
-*Design, 7 Dec 2026. **Being built:** PR 1 (EDF) merged 7 Dec 2026 (#61); PR 2 (a second sign-in) built 7 Dec 2026. Once built, what it settles moves into
+*Design, 7 Dec 2026. **Being built:** PR 1 (EDF) merged 7 Dec 2026 (#61); PR 2 (a second sign-in) merged (#62); PR 3 (a switch) built 7 Dec 2026. Once built, what it settles moves into
 [design.md](design.md) and this file says so at the top. A file named without a repository
 (`kraken_api_client.py`, `docs/design/EMT-v5_edf_support_design.md`, …) is in
 [RGx01/EMT](https://github.com/RGx01/EMT), which supports EDF from 2026.12.3b1.*
@@ -233,6 +233,18 @@ the bill rounding; the cache's settle rule.
    reached is kept for next time; one expired or refused is dropped and named. One Octopus sign-in
    keeps its cache key; two key on both accounts.
 3. **A switch.** Agreements from both accounts on one meter, windows cut at a switch, bills ending at it.
+   *Built:* `joinMeter` (data.js) joins a meter's agreements from every account listing the same MPAN
+   or MPRN, tagged `src`, an earlier one ending where a later one starts (an old supplier can still
+   list its agreement as open: the found bug — where two are in force, the one that started last
+   supplies now). `supplySpans` gives who supplied when; `piecesBySupplier` cuts a month's windows at
+   a switch, and `AccountData._askMeter` asks each piece of its supplier and recovers costs there from
+   that supplier's own start. A piece before any supply is asked of the next supplier, as one supplier
+   alone is asked today (§5.5 said "not asked"; asking keeps the heatmap as it is). Bills:
+   `switchedBillPeriods` (periods.js) cuts each supplier's own periods to its days; the supplier now
+   keeps the billing rule the page holds (the user may set its day), the other its own, or calendar
+   months without one. **Not handled:** VAT is the account supplying now's — both domestic is the
+   calendar either way, but a business account joined to a domestic one is priced at the current
+   one's rule throughout.
 
 Each with tests on fake clients (a meter on two accounts, a switch mid-month, an expired sign-in of
 two), and the real-account check the user can do on Octopus after each.

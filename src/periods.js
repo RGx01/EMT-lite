@@ -18,6 +18,30 @@ export function billPeriods(anchor, months, firstKey, lastKey) {
   return out;
 }
 
+/**
+ * Bill periods across a switch of supplier (docs/suppliers-design.md §5.6): each supplier's own
+ * periods, from its own billing rule, cut to the days it supplied. So the old supplier's last bill
+ * ends on the switch date and the new one's first starts on it: each sent a bill. `segments` are
+ * [{ from, to, billing }] in order (`to` exclusive, null while it runs; `billing` { anchor, months },
+ * or null for calendar months). Days before the first segment are not billed. Pure.
+ */
+export function switchedBillPeriods(segments, firstKey, lastKey) {
+  const out = [];
+  for (const sg of segments) {
+    const from = sg.from && sg.from > firstKey ? sg.from : firstKey;
+    const endEx = sg.to ? (sg.to < addDays(lastKey, 1) ? sg.to : addDays(lastKey, 1)) : addDays(lastKey, 1);
+    if (from >= endEx) continue;
+    const ps = sg.billing ? billPeriods(sg.billing.anchor, sg.billing.months || 1, from, addDays(endEx, -1))
+      : calendarPeriods('month', from, addDays(endEx, -1));
+    for (const p of ps) {
+      const start = p.start < from ? from : p.start;
+      const end = sg.to && p.end > sg.to ? sg.to : p.end;
+      if (start < end) out.push({ start, end });
+    }
+  }
+  return out;
+}
+
 /** The start of the monthly bill period holding `today`, from a billing day of the month. */
 export function anchorFromBillingDay(billingDay, today) {
   const { y, m, d } = parseKey(today);

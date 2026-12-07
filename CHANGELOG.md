@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **A switch of supplier joins up.** If you moved from Octopus to EDF (or back, or left and returned),
+  add both accounts with **Add a supplier**: the meter's history comes from whichever supplied each day,
+  each day is priced at that supplier's tariff, and your bills follow the switch — the old supplier's
+  last bill ends on the switch date and the new one's first starts on it, each on its own billing day.
+
 - **Gas and electricity from different suppliers.** Signed in, choose **Add a supplier** and sign in to
   the other one: electricity (bills and heatmap) comes from the account that has it, gas from the one
   that has gas. Signing in to a gas-only account first shows the gas heatmap and says to add your
