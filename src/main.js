@@ -274,10 +274,12 @@ async function signInAndLoad(supplier, signIn) {
 // The sign-in form: a supplier, then its API key, or (EDF) email and password as a fallback
 // (docs/suppliers-design.md §3, §5.8). Whatever is typed is cleared before the request goes.
 const chosen = () => document.querySelector('#key-form [name=supplier]:checked')?.value || 'octopus';
-let byPassword = false;
+let byPassword = false, shownFor = null;
 const keyLink = $('key-page');       // held here: a supplier with no key page takes it out of the hint
 function showSupplier() {
   const s = supplierOf(chosen());
+  // a newly chosen supplier opens on its usual way in (EDF: email and password); the link swaps it
+  if (shownFor !== s.id) { byPassword = !!(s.password && s.passwordFirst); shownFor = s.id; }
   if (!s.password) byPassword = false;
   for (const el of document.querySelectorAll('#key-form .sup-name')) el.textContent = s.name;
   const link = keyLink;
@@ -293,7 +295,7 @@ function showSupplier() {
   $('key').required = !byPassword;
   $('email').required = $('password').required = byPassword;
   $('mode-switch').hidden = !s.password;
-  $('use-password').textContent = byPassword ? 'Sign in with your API key instead' : 'No API key? Sign in with your email and password';
+  $('use-password').textContent = byPassword ? `Have an ${s.name} API key? Use it instead` : 'Sign in with your email and password instead';
 }
 for (const r of document.querySelectorAll('#key-form [name=supplier]')) r.addEventListener('change', showSupplier);
 $('use-password').addEventListener('click', () => { byPassword = !byPassword; showSupplier(); });

@@ -1442,6 +1442,9 @@ describe('suppliers', () => {
     expect(SUPPLIERS.edf.api).toBe('https://api.edfgb-kraken.energy');
     expect(SUPPLIERS.edf.password).toBe(true);
     expect(SUPPLIERS.octopus.password).toBe(false);
+    // EDF's form opens on email and password (the user, 7 Dec 2026); Octopus's on its key
+    expect(SUPPLIERS.edf.passwordFirst).toBe(true);
+    expect(SUPPLIERS.octopus.passwordFirst).toBe(false);
   });
   it('reads a sign-in remembered before EDF, with no supplier, as Octopus', () => {
     expect(supplierOf(undefined).id).toBe('octopus');

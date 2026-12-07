@@ -9,8 +9,9 @@ export const SUPPLIERS = {
     api: 'https://api.oegb-kraken.energy',
     keyPage: 'https://octopus.energy/dashboard/new/accounts/personal-details/api-access',
     keyPageLabel: 'Personal details → API access',
-    // email and password are deprecated on Kraken (design §2.3): offered only where a key is hard to keep
+    // email and password are deprecated on Kraken (design §2.3): offered only where a key is hard to get
     password: false,
+    passwordFirst: false,
   },
   edf: {
     id: 'edf',
@@ -19,6 +20,9 @@ export const SUPPLIERS = {
     keyPage: null,                 // where EDF shows the key is to be confirmed by an EDF customer (§2.4)
     keyPageLabel: null,
     password: true,                // EDF regenerates its key, and a program cannot read it back
+    // EDF shows its customers no key that we know of (an EDF integration mints one): the form opens
+    // on email and password, with the key a click away (the user, 7 Dec 2026; design §3.1)
+    passwordFirst: true,
   },
 };
 

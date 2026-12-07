@@ -11,8 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
-- **EMT-Lite works with EDF.** Choose EDF on the sign-in page and paste your EDF API key, or, if you
-  have no key, sign in with your EDF email and password. Either is used once, for a short-lived token,
+- **EMT-Lite works with EDF.** Choose EDF on the sign-in page and sign in with your EDF email and
+  password, or with an EDF API key if you have one. Either is used once, for a short-lived token,
   and never kept; the page's security policy lets it connect to Octopus's and EDF's APIs and nowhere
   else. EDF GoElectric's rate line uses its 23:00–05:00 off-peak window. Octopus sign-ins work as
   before. *Not yet tried on a real EDF account.*

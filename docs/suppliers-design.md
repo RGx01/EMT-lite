@@ -101,9 +101,11 @@ check that the input fields EMT-Lite sends are not deprecated, run against both 
 
 ## 3. Decided (the user, 7 Dec 2026)
 
-1. **EDF signs in with its API key, as Octopus does, or with email and password** for anyone who
-   cannot get a key. The key is preferred: it is not deprecated. A password is used once, for a
-   token, and never kept — not in memory after the token arrives, not in the browser, not in the cache.
+1. **EDF signs in with email and password, or with its API key.** At first the key was to come first,
+   as it is not deprecated; once the EDF integration in §2.2 showed EDF customers have no key page, the
+   user decided (7 Dec 2026) that **EDF's form opens on email and password**, with *"Have an EDF API key?
+   Use it instead"* a click away. Octopus stays key only. A password is used once, for a token, and never
+   kept — not in memory after the token arrives, not in the browser, not in the cache.
 2. **"Add another supplier."** Sign in to one supplier as now; a link signs in to a second. Each
    fuel comes from the account that has it. The tabs, bills and heatmaps stay as they are.
 3. **Join accounts by date.** If both accounts have electricity (a switch), each supplies the dates
@@ -204,10 +206,10 @@ token a sign-in returns, as for a key.
   follow.
 - The trust line: *"Your key, or your password, goes from this browser to your supplier — Octopus or EDF
   — and nowhere else."* README, SECURITY and CONTRIBUTING the same.
-- The form: a supplier choice (Octopus, EDF) above the key box, with that supplier's key link. For EDF,
-  *"No API key? Sign in with your email and password instead"* swaps the box for an email and a
-  password field (`autocomplete="username"` / `"current-password"`, so a password manager can fill it).
-  The password field is cleared as soon as the token arrives.
+- The form: a supplier choice (Octopus, EDF). Octopus shows the key box with its key link. EDF opens on
+  an email and a password field (`autocomplete="username"` / `"current-password"`, so a password manager
+  can fill it), with *"Have an EDF API key? Use it instead"* to swap to the key box. The password field
+  is cleared as the request goes.
 - The header names each sign-in ("Octopus A-0000ABC7 · EDF A-0000ABC8"); the page title and messages
   say "your supplier" where they now say "Octopus".
 
@@ -240,8 +242,9 @@ two), and the real-account check the user can do on Octopus after each.
 
 ## 8. Rejected
 
-- **Email and password only, as EMT.** Rides on a sign-in Kraken has deprecated; the key is the
-  undeprecated way in, and used once it is not hurt by EDF regenerating it.
+- **Email and password only, as EMT.** Rides on a sign-in Kraken has deprecated: the key stays a click
+  away for an EDF customer who has one, and is what remains if the password sign-in goes.
+- **The key first for EDF.** Decided first, then reversed the same day (§3.1): EDF shows no key page.
 - **Choosing a supplier for each fuel up front.** More to fill in for the common one-supplier case.
 - **Asking which account to use when both have electricity.** Leaves a switcher with half a history.
 - **Minting an EDF key from a password sign-in.** Cancels every other key on the account (EMT's design §2.1).
