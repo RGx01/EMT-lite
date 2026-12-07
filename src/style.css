@@ -123,7 +123,9 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
   margin-top: 8px; padding-top: 6px; font-size: 13px; }
 .bill-strip-label { font-weight: 600; color: var(--accent); }
 .bill-strip button { border-color: var(--accent); color: var(--accent); font-size: 12px; padding: 4px 12px; }
-.bills-where { margin: -4px 0 6px; }
+.bills-where { margin: -4px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.bills-where .warn { color: var(--warn); }
+.billing-change { font-size: 12px; padding: 3px 10px; border-color: var(--accent); color: var(--accent); }
 .bill-card { scroll-margin-top: calc(var(--top-h, 0px) + 110px); }
 
 /* a day's data table */

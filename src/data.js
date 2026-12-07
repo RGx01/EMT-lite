@@ -2,6 +2,7 @@
 // at a time, newest first. Everything is held in memory; nothing is stored here.
 
 import { recoverCosts } from './kraken.js';
+import { supplierOf } from './suppliers.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
 import { anchorFromBillingDay } from './periods.js';
@@ -285,6 +286,30 @@ export class AccountData {
     const froms = [this.info.import, this.info.export, this.info.gas].filter(Boolean).map((m) => m.from);
     const oldest = this.shownMonths().at(-1)?.start || null;
     return olderMayExist(froms, oldest, Boolean(batch?.length) && !this.readingsIn(batch));
+  }
+
+  /** Who supplied a meter on a day, by name: the account of the agreement in force at local noon,
+   *  else the meter's (supplying now), else the page's. "Octopus" for the demo and one sign-in of it. */
+  supplierOn(dayKey, kind = 'import') {
+    const m = this.info[kind];
+    const a = agreementAt(m?.agreements, midnight(dayKey) + 12 * 3600000);
+    const src = a?.src ?? m?.src;
+    const id = (src != null ? this.info.sources?.[src]?.supplier : null) ?? this.info.supplier;
+    return supplierOf(id).name;
+  }
+
+  /** Every supplier of a meter, by name ("Octopus and EDF" across a switch). */
+  suppliersOf(kind = 'import') {
+    const ids = supplySpans(this.info[kind]).map((sp) => (sp.src != null ? this.info.sources?.[sp.src]?.supplier : null) ?? this.info.supplier);
+    return [...new Set(ids.map((id) => supplierOf(id).name))].join(' and ') || supplierOf(this.info.supplier).name;
+  }
+
+  /** Who supplied the electricity over [start, end) days: one name, or "Octopus and EDF" across a
+   *  switch (a calendar month or year can span one; a bill period is cut at it). */
+  supplierIn(start, end, kind = 'import') {
+    const names = new Set();
+    for (let k = start; k < end; k = addDays(k, 1)) names.add(this.supplierOn(k, kind));
+    return [...names].join(' and ');
   }
 
   /** The import tariff in force on a day (its agreement at local noon), or null. */

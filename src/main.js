@@ -67,6 +67,7 @@ function redraw() {
           months: data.shownMonths().reverse(),
           imp: data.gasDays, impCover: data.gasCover, exp: null, expCover: null,
           unit: data.gasUnit, what: 'gas', legendInto: $('hm-legend'),
+          who: data.suppliersOf('gas'),
         });
       } else {
         renderHeatmap($('heatmap'), {

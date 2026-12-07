@@ -68,28 +68,29 @@ export const ARRIVING_DAYS = 7;
 /** A day with half-hours Octopus has the kWh for but not the cost: the label for their bars, and
  *  the line above the chart. Within ARRIVING_DAYS the costs are still arriving; after that,
  *  Octopus has not costed them and the bill estimates them. */
-export function awaitingText(dayKey, slots, kwh, today = todayKey()) {
+export function awaitingText(dayKey, slots, kwh, today = todayKey(), who = 'Octopus') {
   if (!slots) return null;
   const hh = `${slots} half-hour${slots === 1 ? '' : 's'} (${kwh.toFixed(2)} kWh)`;
   if (dayKey >= addDays(today, -ARRIVING_DAYS)) {
     return { label: 'Costs still arriving', head: 'costs still arriving',
-      note: `Costs still arriving: Octopus has the kWh for ${hh} but not the cost yet. They are hatched,`
+      note: `Costs still arriving: ${who} has the kWh for ${hh} but not the cost yet. They are hatched,`
         + ' and the chart fills in when the costs come, usually within a day or two.' };
   }
-  return { label: 'Not costed by Octopus', head: `${slots} not costed`,
-    note: `Octopus has not costed ${hh}. They are hatched, and the bill estimates them at their band’s rate.` };
+  return { label: `Not costed by ${who}`, head: `${slots} not costed`,
+    note: `${who} has not costed ${hh}. They are hatched, and the bill estimates them at their band’s rate.` };
 }
 
 /** The line above a day's chart: costs still arriving (or never costed), else provisional for
- *  today and the PROVISIONAL_DAYS before it, else none. */
-export function dayNote(dayKey, slots, kwh, today = todayKey()) {
-  const aw = awaitingText(dayKey, slots, kwh, today);
+ *  today and the PROVISIONAL_DAYS before it, else none. `who`: the supplier that day (supplierOn). */
+export function dayNote(dayKey, slots, kwh, today = todayKey(), who = 'Octopus') {
+  const aw = awaitingText(dayKey, slots, kwh, today, who);
   if (aw) return { head: aw.head, text: aw.note };
   if (dayKey > today || dayKey < addDays(today, -PROVISIONAL_DAYS)) return null;
+  // the House / EV split is Octopus's IOG-SMB alone: other suppliers' late changes are dispatches
+  const late = who === 'Octopus' ? 'Smart-charge dispatches and the House / EV split' : 'Smart-charge dispatches';
   return { head: 'provisional', text: dayKey === today
-    ? 'Today so far: Octopus usually sends today’s readings tomorrow, and may re-price them after.'
-    : 'Provisional: Octopus may still re-price this day. Smart-charge dispatches and the House / EV split'
-      + ' often land a day or two after the first costs.' };
+    ? `Today so far: ${who} usually sends today’s readings tomorrow, and may re-price them after.`
+    : `Provisional: ${who} may still re-price this day. ${late} often land a day or two after the first costs.` };
 }
 
 /** The figures beside a day's date: the import's kWh and cost (energy and standing charge, VAT
@@ -132,13 +133,13 @@ const fmtSlot = (s) => `${String(Math.floor(s / 2)).padStart(2, '0')}:${s % 2 ? 
 /** The page's own header bar, which stays at the top above the bills' bar. */
 const topBarHeight = () => document.querySelector('.top')?.offsetHeight || 0;
 
-/** The bill card's VAT line: how VAT was added to Octopus's ex-VAT costs. */
-export function vatNote(vat) {
-  if (!vat?.business) return 'VAT added to Octopus’s ex-VAT costs by date (domestic rate).';
+/** The bill card's VAT line: how VAT was added to the supplier's ex-VAT costs. */
+export function vatNote(vat, who = 'Octopus') {
+  if (!vat?.business) return `VAT added to ${who}’s ex-VAT costs by date (domestic rate).`;
   const pct = `${+(vat.rate * 100).toFixed(1)}%`;
   return vat.source === 'tariff'
-    ? `VAT at ${pct} added to Octopus’s ex-VAT costs: a business account, at the rate your tariff carries.`
-    : `VAT at ${pct} added to Octopus’s ex-VAT costs: a business account, at the standard rate (your tariff does not show its VAT).`;
+    ? `VAT at ${pct} added to ${who}’s ex-VAT costs: a business account, at the rate your tariff carries.`
+    : `VAT at ${pct} added to ${who}’s ex-VAT costs: a business account, at the standard rate (your tariff does not show its VAT).`;
 }
 
 export const ISSUES_URL = 'https://github.com/RGx01/EMT-lite/issues/new/choose';
@@ -147,16 +148,17 @@ const hh = (n) => `half-hour${n === 1 ? '' : 's'}`;
 
 /** The bill card's notes on its data, as { cls: 'warn' | 'muted', text }: what is missing,
  *  estimated or not in yet. The VAT note and the caveat follow them. */
-export function cardNotes(s) {
+export function cardNotes(s, who = 'Octopus') {
   const out = [];
   const warn = (text) => out.push({ cls: 'warn', text }), muted = (text) => out.push({ cls: 'muted', text });
-  if (s.missing) warn(`${s.missing} ${hh(s.missing)} with no reading from Octopus: this bill will look short. See the heatmap.`);
-  if (s.exportMissing) warn(`${s.exportMissing} export ${hh(s.exportMissing)} with no reading from Octopus: the export credit will look short. See the heatmap.`);
-  if (s.estimatedSlots) warn(`${s.estimatedKwh.toFixed(2)} kWh in ${s.estimatedSlots} ${hh(s.estimatedSlots)} Octopus has not costed: estimated at that band’s rate.`);
-  if (s.uncostedSlots) warn(`${s.uncostedKwh.toFixed(2)} kWh in ${s.uncostedSlots} ${hh(s.uncostedSlots)} not costed by Octopus yet.`);
+  if (s.missing) warn(`${s.missing} ${hh(s.missing)} with no reading from ${who}: this bill will look short. See the heatmap.`);
+  if (s.exportMissing) warn(`${s.exportMissing} export ${hh(s.exportMissing)} with no reading from ${who}: the export credit will look short. See the heatmap.`);
+  if (s.estimatedSlots) warn(`${s.estimatedKwh.toFixed(2)} kWh in ${s.estimatedSlots} ${hh(s.estimatedSlots)} ${who} has not costed: estimated at that band’s rate.`);
+  if (s.uncostedSlots) warn(`${s.uncostedKwh.toFixed(2)} kWh in ${s.uncostedSlots} ${hh(s.uncostedSlots)} not costed by ${who} yet.`);
+  // the House / EV split is Octopus's alone (IOG-SMB)
   if (s.unsplitSlots) warn(`${s.unsplitSlots} costed ${hh(s.unsplitSlots)} without Octopus’s House/EV split yet: the split rows add up to less than the energy.`);
   if (s.split) muted('Octopus can revise its House/EV split for some days after it first appears.');
-  if (s.pending) muted(`${s.pending} ${hh(s.pending)} not in from Octopus yet.`);
+  if (s.pending) muted(`${s.pending} ${hh(s.pending)} not in from ${who} yet.`);
   if (s.agileSlots) {
     const d = (a, b) => Math.abs(a - b) >= 0.005;
     const moved = d(s.billKwh, s.kwh) || d(s.billExportKwh, s.exportKwh)
@@ -167,9 +169,9 @@ export function cardNotes(s) {
   return out;
 }
 
-/** The bill card's last note: these figures are worked out, not Octopus's bill. */
-function caveat() {
-  const li = el('li', 'caveat', 'Worked out from Octopus’s half-hourly data: not your bill, and it may contain mistakes. Your Octopus statement is the one that counts. Something wrong? ');
+/** The bill card's last note: these figures are worked out, not the supplier's bill. */
+function caveat(who = 'Octopus') {
+  const li = el('li', 'caveat', `Worked out from ${who}’s half-hourly data: not your bill, and it may contain mistakes. Your ${who} statement is the one that counts. Something wrong? `);
   const a = el('a', null, 'Raise an issue');
   a.href = ISSUES_URL; a.target = '_blank'; a.rel = 'noopener noreferrer';
   li.append(a, '.');
@@ -295,16 +297,23 @@ export class BillsView {
     if (this.mode === 'bill') {
       const src = this.data.info.billing.source;
       const nth = ordinal(this.data.info.billing.day);
-      const why = src === 'octopus' ? `billing day ${nth}, from Octopus` : src === 'trigger' ? `billing day ${nth}, from Octopus’s billing trigger`
-        : src === 'demo' ? `demo billing day ${nth}` : src === 'user' ? `billing day ${nth}, your choice`
-        : `billing day ${nth}: Octopus does not say, so the 1st`;
-      const change = el('button', 'link', `${why} · change`);
+      const who = this.billingSupplier();
+      const why = src === 'octopus' ? `Billing day ${nth}, from ${who}` : src === 'trigger' ? `Billing day ${nth}, from ${who}’s billing trigger`
+        : src === 'demo' ? `Demo billing day ${nth}` : src === 'user' ? `Billing day ${nth}, your choice`
+        : `Billing day ${nth}: ${who} does not say, so the 1st`;
+      // a button, not a muted link: testers missed the link (Dec 2026)
+      const change = el('button', 'billing-change', 'Change billing day');
       change.type = 'button';
       change.addEventListener('click', () => {
         this.prompt = { value: String(this.data.info.billing?.day ?? 1), focus: true };
         where.after(this.billingDayPrompt());
       });
-      where.append(change);
+      where.append(el('span', src === 'default' ? 'warn' : 'muted', why), ' ', change);
+      // the supplier gives no billing day: ask, once a visit, rather than wait to be found
+      if (src === 'default' && !this.askedDefault && !this.prompt) {
+        this.askedDefault = true;
+        this.prompt = { value: '1', focus: false, unknown: true };
+      }
     }
     this.root.append(where);
     // a redraw (each month that loads) keeps an open form and fold-out as they were
@@ -324,6 +333,11 @@ export class BillsView {
       strip.hidden = e.isIntersecting || e.boundingClientRect.top > 0;
     }, { rootMargin: `-${topBarHeight() + head.offsetHeight}px 0px 0px 0px` });
     this.stripObserver.observe(card);
+  }
+
+  /** The supplier whose billing rule the bills use: the electricity supplier now. */
+  billingSupplier() {
+    return this.data.supplierOn?.(todayKey()) || 'Octopus';
   }
 
   /** Open or close one day's data table, building it the first time. */
@@ -398,7 +412,10 @@ export class BillsView {
   billingDayPrompt() {
     this.root.querySelector('.billing-day')?.remove();
     const box = el('form', 'billing-day');
-    box.append(el('p', null, 'Which day of the month does your bill start? Bill periods run from that day to the day before it next month.'));
+    const lead = this.prompt?.unknown
+      ? `${this.billingSupplier()} does not tell EMT-Lite your billing day, so bills run from the 1st. Which day of the month does your bill start? It is on your bill or statement. `
+      : 'Which day of the month does your bill start? ';
+    box.append(el('p', null, `${lead}Bill periods run from that day to the day before it next month.`));
     const input = el('input');
     input.type = 'number'; input.min = '1'; input.max = '31'; input.required = true;
     input.value = this.prompt?.value ?? String(this.data.info.billing?.day ?? 1);
@@ -409,9 +426,13 @@ export class BillsView {
     if (this.prompt?.focus) requestAnimationFrame(() => input.focus());
     const ok = el('button', 'primary', 'Use this day');
     ok.type = 'submit';
-    const cancel = el('button', null, 'Cancel');
+    const cancel = el('button', null, this.prompt?.unknown ? 'Keep the 1st' : 'Cancel');
     cancel.type = 'button';
-    cancel.addEventListener('click', () => { this.prompt = null; box.remove(); });
+    cancel.addEventListener('click', () => {
+      // keeping the 1st is a choice too: remembered, so it is not asked again
+      if (this.prompt?.unknown) { this.prompt = null; this.onBillingDay(1); this.render(); return; }
+      this.prompt = null; box.remove();
+    });
     box.append(input, ok, cancel);
     box.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -492,9 +513,10 @@ export class BillsView {
     card.append(t);
 
     const notes = el('ul', 'bill-notes');
-    for (const n of cardNotes(s)) notes.append(el('li', n.cls, n.text));
-    notes.append(el('li', 'muted', vatNote(this.data.info.vat)));
-    notes.append(caveat());
+    const who = this.data.supplierIn?.(p.start, p.end) || 'Octopus';
+    for (const n of cardNotes(s, who)) notes.append(el('li', n.cls, n.text));
+    notes.append(el('li', 'muted', vatNote(this.data.info.vat, who)));
+    notes.append(caveat(who));
     card.append(notes);
     return card;
   }
@@ -520,7 +542,7 @@ export class BillsView {
       const iday = this.data.impDays.get(k);
       const late = [...awaitingCost(iday, slotsOfDay(k))];
       const lateKwh = late.reduce((a, sl) => a + iday.get(sl).kwh, 0);
-      const dn = dayNote(k, late.length, lateKwh);
+      const dn = dayNote(k, late.length, lateKwh, undefined, this.data.supplierOn?.(k) || 'Octopus');
       const head = el('div', 'day-head');
       head.append(
         el('strong', null, `${DOW[new Date(`${k}T12:00:00Z`).getUTCDay()]} ${d} ${MON[m - 1]}`),
@@ -600,7 +622,7 @@ export class BillsView {
       );
     }
     if (late.size) {
-      datasets.push(bar(awaitingText(k, late.size, 0).label, hatch(dark), (s) => (late.has(s) ? day.get(s).kwh : null)));
+      datasets.push(bar(awaitingText(k, late.size, 0, undefined, this.data.supplierOn?.(k) || 'Octopus').label, hatch(dark), (s) => (late.has(s) ? day.get(s).kwh : null)));
     }
     if (eday) {
       // export is credited without VAT

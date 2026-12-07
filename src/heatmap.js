@@ -138,13 +138,17 @@ const fmtSlot = (s) => `${String(Math.floor(s / 2)).padStart(2, '0')}:${s % 2 ? 
 
 /** Draw `months` (oldest first, [{start,end}]) into `root`; the legend into `legendInto` when given
  *  (the page's sticky heatmap header), else at the top of `root`. */
-export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit = 'kWh', what = 'import', legendInto = null }) {
+export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit = 'kWh', what = 'import', legendInto = null, who = 'Octopus' }) {
   // Redrawn whenever data arrives: keep the page where it was. Measure and note the month in view
   // BEFORE clearing (a layout of the empty root pulls the page up), hold the old height while
   // building, then put that month back where it was (Safari has no scroll anchoring).
   const room = root.clientWidth - 26;                 // the month card's padding and border
   const anchor = monthInView(root);
   root.style.minHeight = `${root.offsetHeight}px`;
+  // let go of the old grids' pixels now: a redraw as each month arrives makes a dozen canvases a
+  // time, and a browser that waits to collect them can run out of canvas memory and show the new
+  // ones blank (a tester's heatmaps were blank, Dec 2026; this is the likely cause, not confirmed)
+  for (const c of root.querySelectorAll('canvas')) { c.width = 0; c.height = 0; }
   root.replaceChildren();
   const kwh = (v) => `${v.toFixed(3)} ${unit}`;
   const grids = months.map((month) => {
@@ -172,7 +176,7 @@ export function renderHeatmap(root, { months, imp, impCover, exp, expCover, unit
     }
   }
   const stops = kwhStops(mn, mx, bg());
-  const key = legend(stops, mn, mx, !!exp, unit);
+  const key = legend(stops, mn, mx, !!exp, unit, who);
   if (legendInto) legendInto.replaceChildren(key); else root.append(key);
 
   const tip = document.createElement('div');
@@ -386,7 +390,7 @@ function monthInView(root) {
   return null;
 }
 
-function legend(stops, mn, mx, withExport, unit = 'kWh') {
+function legend(stops, mn, mx, withExport, unit = 'kWh', who = 'Octopus') {
   const el = document.createElement('div');
   el.className = 'hm-legend';
   const bar = document.createElement('canvas');
@@ -395,7 +399,7 @@ function legend(stops, mn, mx, withExport, unit = 'kWh') {
   for (let i = 0; i < 200; i++) { x.fillStyle = paint(stops, 0, 199, i); x.fillRect(i, 0, 1, 12); }
   const span = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
   el.append(span(`${mn.toFixed(2)} ${unit}`), bar, span(`${mx.toFixed(2)} ${unit}${withExport ? ' (import − export)' : ''}`));
-  el.append(span('', 'hm-swatch bw'), span(withExport ? 'no import or export reading' : 'no reading from Octopus'));
+  el.append(span('', 'hm-swatch bw'), span(withExport ? 'no import or export reading' : `no reading from ${who}`));
   if (withExport) {
     el.append(span('', 'hm-swatch green'), span('export missing (/)'));
     el.append(span('', 'hm-swatch red'), span('import missing (\\)'));
