@@ -234,6 +234,12 @@ two), and the real-account check the user can do on Octopus after each.
 
 - [ ] The key: where EDF shows it, and that signing in with it loads bills.
 - [ ] Email and password: signs in, no captcha; a wrong password says so and is not retried.
+- [ ] Side by side with EMT: sign in to EMT-Lite with email and password while EMT is running on the
+      same EDF account (or the EDF app or website is signed in); EMT carries on with no banner and no
+      refused login, and EDF's app still works. Each sign-in should be its own session (only
+      `regenerateSecretKey`, which neither app sends, cancels others); not yet seen on EDF.
+- [ ] A key minted by another tool (the EDF Home Assistant integration's): after that tool mints a new
+      one, a remembered EMT-Lite sign-in either still loads, or asks to sign in again — say which.
 - [ ] Remember me: the refresh token signs in on a return visit, and how long it lasts.
 - [ ] GoElectric: the off-peak band and the rate line look right against a bill.
 - [ ] Octopus gas with EDF electricity (or the reverse): both tabs load.
