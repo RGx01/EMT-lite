@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+- The top bar no longer carries the line about EMT for Home Assistant; the footer still does.
+
 ## [2026.12.3] — 2026-12-07
 
 - **EMT-Lite works with EDF.** Choose EDF on the sign-in page and sign in with your EDF email and
