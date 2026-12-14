@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.4] — 2026-12-14
+
 - The top bar no longer carries the line about EMT for Home Assistant; the footer still does.
 
 ## [2026.12.3] — 2026-12-07
@@ -174,7 +176,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.3...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.4...dev
+[2026.12.4]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.4
 [2026.12.3]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.3
 [2026.12.2]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.2
 [2026.12.1]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.1
