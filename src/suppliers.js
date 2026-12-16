@@ -13,6 +13,8 @@ export const SUPPLIERS = {
     password: false,
     passwordFirst: false,
     credits: true,                 // its credits and Octopoints on the bill card (src/credits.js)
+    // Octopus's own app API, undocumented: the Octoplus events joined, and nothing else (design §5.6)
+    eventsApi: 'https://api.backend.octopus.energy',
   },
   edf: {
     id: 'edf',
@@ -26,6 +28,7 @@ export const SUPPLIERS = {
     passwordFirst: true,
     // its API has the same fields, but no EDF account's answer has been seen: off until one has
     credits: false,
+    eventsApi: null,
   },
 };
 

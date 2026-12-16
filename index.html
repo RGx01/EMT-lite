@@ -64,8 +64,9 @@
       </form>
       <p class="trust"><strong>Your key, or your password, goes from this browser to your supplier and nowhere else:</strong>
         Octopus (api.oegb-kraken.energy) or EDF (api.edfgb-kraken.energy). This page has no server: it is static
-        files, and its security policy lets it connect only to those two. The key or password is swapped for a
-        short-lived token at once and not kept.</p>
+        files. The key or password is swapped for a short-lived token at once and not kept. For Octopus, that token
+        also asks Octopus’s app service (api.backend.octopus.energy) which Octoplus events you joined. The page’s
+        security policy lets it connect to those three addresses and no other.</p>
       <p class="caveat">EMT-Lite works out your bills from your supplier’s half-hourly data. <strong>They are not your
         bill</strong> and may contain mistakes: your supplier’s statement is the one that counts. If something
         looks wrong, please <a href="https://github.com/RGx01/EMT-lite/issues/new/choose" target="_blank" rel="noopener noreferrer">raise an issue</a>.</p>

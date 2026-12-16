@@ -14,8 +14,13 @@ can be explained.
 - **Your Octopus credits are on the bill.** Weekend Happy Hours, referrals, goodwill and the like are
   listed under the bill they were credited on, with the bill after them. The total at the top and the
   comparisons stay before credits. Corrections a statement lists are shown and not counted.
-- **The Octopoints you hold**, and what they are worth, on the current bill.
-- Both are read when the page opens and never stored on your device. Octopus accounts only for now.
+  A Weekend Happy Hour shows the hour it was for, where Octopus says.
+- **The Octopoints you hold**, and what they are worth, on the current bill; and the Saving Sessions and
+  Power Ups you joined, with the points they earned, on each.
+- **The page now connects to a third address**, Octopus's own app service (`api.backend.octopus.energy`), and
+  only for Octopus accounts: it is the only place that says which events you joined. It is sent the
+  short-lived token, never your key. If it does not answer, your bill is unchanged.
+- All of it is read when the page opens and never stored on your device. Octopus accounts only for now.
 
 ## [2026.12.5] — 2026-12-16
 

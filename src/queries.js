@@ -67,7 +67,14 @@ export const STATEMENTS = `query statements($n: String!, $from: Date, $after: St
 export const POINTS_BALANCE = `query points($n: String!) { loyaltyPointsBalance(input: { accountNumber: $n }) {
       loyaltyPoints totalMonetaryAmountDetails { amountAsMinorUnits } } }`;
 
-/** Every document, by name, for the schema check. */
+/** The Octoplus events the account joined: the one question asked of Octopus's app API
+ *  (src/suppliers.js `eventsApi`), not of Kraken, so it is checked against that schema. */
+export const JOINED_EVENTS = `query events($n: String!) { savingSessions { account(accountNumber: $n) {
+      joinedEvents { eventId eventType startAt endAt rewardGivenInPence rewardGivenInOctoPoints energyUsedInKwh } } } }`;
+
+export const EVENTS_DOCUMENTS = { joinedEvents: JOINED_EVENTS };
+
+/** Every document sent to Kraken, by name, for the schema check. */
 /** The input fields EMT-Lite sends in a variable, which document validation never sees (the sign-in's
  *  `$input`): the Kraken check looks each one up itself (docs/suppliers-design.md §2.3). A field is
  *  null, or the reason its deprecation is accepted: email and password were deprecated before EMT-Lite
