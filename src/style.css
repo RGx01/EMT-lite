@@ -41,6 +41,9 @@ button, select, input { font: inherit; color: inherit; }
 button { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* an account number, hidden until clicked: what is blurred is a stand-in, not the number (conceal.js) */
+button.conceal { border: none; background: none; color: transparent; text-shadow: 0 0 7px var(--muted); padding: 0 4px; border-radius: 4px; user-select: none; }
+button.conceal.shown { color: inherit; text-shadow: none; user-select: text; }
 button.link { border: none; background: none; color: var(--accent); padding: 4px; }
 .tab.active, .mode.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 select, input { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
