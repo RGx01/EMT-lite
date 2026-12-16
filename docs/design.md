@@ -367,8 +367,9 @@ which checked the rules against real statements). Read from the Kraken API the p
 the same sign-in: no new host.
 
 - **On the bill card**, under the total: each credit by name, the day it was posted and its amount, under
-  the statement it was issued on; their total; the bill after them. The headline and the comparisons stay
-  before credits.
+  the statement it was issued on; their total; the bill after them. The headline, the header bar and the
+  comparisons are after credits too, so every total on the page is the card's last line (the user, 16 Dec
+  2026: first built before credits, which confused).
 - **Which bill:** a credit names its statement, else it is on the first one issued on or after the day it
   was made. The statement belongs to the bill holding a fortnight before its last day, as its own days run
   a few days into the next bill. One not on a statement yet is in the period holding today.

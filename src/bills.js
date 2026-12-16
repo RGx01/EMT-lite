@@ -170,10 +170,21 @@ export function cardNotes(s, who = 'Octopus') {
   return out;
 }
 
+/** What a bill comes to once its credits are off it, in pence: the one figure the headline, the header
+ *  bar, the comparisons and the card's last line all show. Pure. */
+export const afterCredits = (total, cr) => (cr?.pence ? penny(total) - cr.pence : total);
+
+/** What the headline figure is, in words: 'total', 'after export and credits', … Pure. */
+export function totalLabel(hasExport, cr) {
+  const off = [hasExport && 'export', cr?.pence && 'credits'].filter(Boolean);
+  return off.length ? `after ${off.join(' and ')}` : 'total';
+}
+
 /** The bill card's rows for its credits (AccountData.creditsIn): { head } or { text, mid, value, cls }.
  *  A credit comes off the bill, so it is printed with a minus, as export is; a correction is listed
- *  and not counted. `total` is the bill before credits, in pence. Pure. */
-export function creditRows(cr, total) {
+ *  and not counted. `total` is the bill before credits, in pence; `afterExport`, whether export is
+ *  off it already, which the last row then says. Pure. */
+export function creditRows(cr, total, afterExport = false) {
   const out = [];
   // an event's own time where it is known; else the day of the credit, said to be that
   const when = (c) => (c.event ? `${eventTime(c.event)}${c.event.kwh != null ? ` · ${c.event.kwh.toFixed(1)} kWh` : ''}` : `credited ${shortDay(c.posted)}`);
@@ -187,7 +198,7 @@ export function creditRows(cr, total) {
   }
   if (cr.pence) {
     out.push({ text: 'Credits', mid: '', value: pounds(-cr.pence), cls: 'total' },
-      { text: cr.gas ? 'Electricity bill after credits' : 'Bill after credits', mid: '', value: pounds(penny(total) - cr.pence), cls: 'total' });
+      { text: `${cr.gas ? 'Electricity bill' : 'Bill'} ${totalLabel(afterExport, cr)}`, mid: '', value: pounds(afterCredits(total, cr)), cls: 'total' });
   }
   const n = (v) => v.toLocaleString('en-GB');
   if (cr.events?.length || cr.points) out.push({ head: 'Octoplus' });
@@ -209,7 +220,6 @@ export function creditNotes(cr) {
   if (cr.failed) out.push({ cls: 'warn', text: 'Your credits could not be read from Octopus just now, so some may not be shown.' });
   if (cr.eventsMissing) out.push({ cls: 'muted', text: 'Octopus did not give the times of your Weekend Happy Hours just now: the day each was credited is shown instead.' });
   if (cr.pence && cr.gas) out.push({ cls: 'muted', text: 'Credits are for your whole Octopus account, gas included; this bill is the electricity only.' });
-  if (cr.pence) out.push({ cls: 'muted', text: 'The total at the top, and the comparisons, are before credits.' });
   return out;
 }
 
@@ -366,11 +376,14 @@ export class BillsView {
     const d = this.data;
     const sum = (q) => q && summarise(q, d.impDays, d.impCover, d.expDays, d.expCover, this.vat, this.billOpts);
     const s = sum(p), sp = sum(previousOf(list, p)), sy = sum(lastYearOf(list, p));
-    const card = this.card(p, s, sp, sy);
+    // each bill with its credits off, so the figures compared are the ones each bill's own card shows
+    const net = (q, x) => x && { ...x, net: afterCredits(x.bill.total, d.creditsIn?.(q.start, q.end)) };
+    const now = net(p, s);
+    const card = this.card(p, now, net(previousOf(list, p), sp), net(lastYearOf(list, p), sy));
     this.root.append(card);
     this.root.append(this.days(p));
 
-    stripLabel.textContent = `Bill — ${periodLabel(p, this.mode)} | ${pounds(s.bill.total)}${s.finished ? '' : ' so far'}`;
+    stripLabel.textContent = `Bill — ${periodLabel(p, this.mode)} | ${pounds(now.net)}${s.finished ? '' : ' so far'}`;
     showBill.addEventListener('click', () => card.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     this.stripObserver?.disconnect();
     this.stripObserver = new IntersectionObserver(([e]) => {
@@ -493,12 +506,13 @@ export class BillsView {
     const card = el('section', 'bill-card');
     card.append(el('h2', null, periodLabel(p, this.mode)));
     const big = el('div', 'bill-total');
-    big.append(el('span', 'amount', pounds(s.bill.total)), el('span', 'muted', s.exportKwh ? ' after export' : ' total'));
+    const cr = this.data.creditsIn?.(p.start, p.end);
+    big.append(el('span', 'amount', pounds(s.net)), el('span', 'muted', ` ${totalLabel(Boolean(s.exportKwh), cr)}`));
     card.append(big);
     const cmp = el('div', 'bill-cmp');
     const delta = (o, lab) => {
       if (!o || o.kwh === 0) return;
-      const dv = s.bill.total - o.bill.total;
+      const dv = s.net - o.net;
       cmp.append(el('span', dv > 0 ? 'up' : 'down', `${dv > 0 ? '▲' : '▼'} ${pounds(Math.abs(dv))} vs ${lab}`));
     };
     if (s.finished) {
@@ -512,7 +526,9 @@ export class BillsView {
     const t = el('table', 'bill-rows');
     const row = (a, b, c = '', cls = null) => {
       const tr = el('tr', cls);
-      tr.append(el('th', null, a), el('td', null, b), el('td', 'num', c));
+      const th = el('th', null, a);
+      // a label with nothing beside it runs on over the middle column, so a long one squeezes nothing
+      if (b === '') { th.colSpan = 2; tr.append(th, el('td', 'num', c)); } else tr.append(th, el('td', null, b), el('td', 'num', c));
       t.append(tr);
     };
     // The bill's lines, ex VAT, as Octopus prints them (EMT's Bill Rounding, bill.js billMethod):
@@ -554,8 +570,7 @@ export class BillsView {
     row('Total incl. VAT', '', pounds(b.incTotal), 'total');
     if (s.exportKwh) row('Export', kwh(s.billExportKwh), `−${pounds(b.exportCredit)}`);
     if (s.exportKwh) row('Bill after export', '', pounds(b.total), 'total');
-    const cr = this.data.creditsIn?.(p.start, p.end);
-    if (cr) for (const r of creditRows(cr, b.total)) { if (r.head) sub(r.head); else row(r.text, r.mid, r.value, r.cls); }
+    if (cr) for (const r of creditRows(cr, b.total, Boolean(s.exportKwh))) { if (r.head) sub(r.head); else row(r.text, r.mid, r.value, r.cls); }
     card.append(t);
 
     const notes = el('ul', 'bill-notes');
