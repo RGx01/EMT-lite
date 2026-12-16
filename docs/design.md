@@ -65,10 +65,12 @@ A web page for an Octopus customer **without Home Assistant**. They paste their 
    EV (§5.5).
 
 **Around the page.** The page's own header bar (EMT's logo, which switches light / dark; EMT-Lite, the account, Electric Bills / Electric Heatmap / Gas Heatmap, Sign out)
-stays at the top on every view; the bills' bar sticks just under it, and on a heatmap so does a header holding the status line and the colour key. On a wide screen the header
-bar also says *Got Home Assistant? Try EMT for a richer experience*, linking EMT on GitHub, with
-Home Assistant's own *Add app repository to My* badge linking to its add-repository page for EMT. The footer bar, always in view at the bottom of
-the window, carries the same, for narrow screens,
+stays at the top on every view; the bills' bar sticks just under it, and on a heatmap so does a header holding the status line and the colour key. The
+account number there is blurred until clicked, and hidden again by the next click or a reload, so a
+screenshot does not give it away (16 Dec 2026); what is blurred is a stand-in, so the number is not in
+the page until it is asked for. The footer bar, always in view at the bottom of the window, says
+*Got Home Assistant? EMT does more*, linking EMT on GitHub, with Home Assistant's own *Add app
+repository to My* badge linking to its add-repository page for EMT,
 and a link to this repository's issues, for problems and suggestions.
 EMT's logo is EMT's `logo.png` cropped to its gauge and name (`public/emt-logo.webp`). It is drawn for a
 dark page; on a light one it is inverted with its hue turned back to teal, as EMT's own sidebar shows it.

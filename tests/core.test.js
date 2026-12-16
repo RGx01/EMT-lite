@@ -1773,3 +1773,25 @@ describe('each day and bill names the supplier it was', () => {
     expect(vatNote2({ business: false }, 'EDF')).toBe('VAT added to EDF’s ex-VAT costs by date (domestic rate).');
   });
 });
+
+import { concealed, STAND_IN } from '../src/conceal.js';
+
+describe('an account number in the header', () => {
+  const doc = { createElement: () => {
+    const el = { attrs: {}, on: {}, setAttribute(k, v) { el.attrs[k] = v; }, addEventListener(k, f) { el.on[k] = f; } };
+    return el;
+  } };
+  const all = (b) => JSON.stringify([b.textContent, b.title, b.className, b.attrs]);
+
+  it('is nowhere in the page until it is clicked, and goes again on the next click', () => {
+    const b = concealed('A-1234DEF5', 'Octopus account number', doc);
+    expect(b.textContent).toBe(STAND_IN);
+    expect(all(b)).not.toContain('A-1234DEF5');
+    expect(b.attrs['aria-label']).toBe('Show the Octopus account number');
+    b.on.click();
+    expect(b.textContent).toBe('A-1234DEF5');
+    expect(b.className).toContain('shown');
+    b.on.click();
+    expect(all(b)).not.toContain('A-1234DEF5');
+  });
+});

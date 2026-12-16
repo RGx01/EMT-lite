@@ -11,6 +11,9 @@ can be explained.
 
 ## [Unreleased]
 
+- **Your account number is blurred in the top bar**, so a screenshot does not give it away. Click it to
+  show it, and again to hide it. It starts hidden each time the page opens.
+
 ## [2026.12.4] — 2026-12-14
 
 - The top bar no longer carries the line about EMT for Home Assistant; the footer still does.
