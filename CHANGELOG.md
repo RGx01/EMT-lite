@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.5] — 2026-12-16
+
 - **Your account number is blurred in the top bar**, so a screenshot does not give it away. Click it to
   show it, and again to hide it. It starts hidden each time the page opens.
 
@@ -179,7 +181,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.4...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.5...dev
+[2026.12.5]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.5
 [2026.12.4]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.4
 [2026.12.3]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.3
 [2026.12.2]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.2
