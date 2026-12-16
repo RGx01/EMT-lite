@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.6] — 2026-12-16
+
 - **Your Octopus credits are on the bill.** Weekend Happy Hours, referrals, goodwill and the like are
   listed under the bill they were credited on, with the bill after them. The total at the top and the
   comparisons stay before credits. Corrections a statement lists are shown and not counted.
@@ -192,7 +194,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.5...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.6...dev
+[2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6
 [2026.12.5]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.5
 [2026.12.4]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.4
 [2026.12.3]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.3
