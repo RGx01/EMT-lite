@@ -359,6 +359,32 @@ The day chart's rate for each half-hour is what Octopus charged:
 - Rejected: published rates for every account. They miss Intelligent's dispatch off-peak
   half-hours, which only Octopus's labels carry.
 
+### 5.6 Credits and Octopoints
+
+Built 16 Dec 2026 (`src/credits.js`), from EMT's own (its `account_credits.py` and account credits design,
+which checked the rules against real statements). Read from the Kraken API the page already uses, with
+the same sign-in: no new host.
+
+- **On the bill card**, under the total: each credit by name, the day it was posted and its amount, under
+  the statement it was issued on; their total; the bill after them. The headline and the comparisons stay
+  before credits.
+- **Which bill:** a credit names its statement, else it is on the first one issued on or after the day it
+  was made. The statement belongs to the bill holding a fortnight before its last day, as its own days run
+  a few days into the next bill. One not on a statement yet is in the period holding today.
+- **Corrections** (a reversed or negative credit, a re-billed charge) are listed and not counted.
+- **A credit is the whole account's.** Where that account has gas too, the card says so: this bill is the
+  electricity only. After a switch of supplier, only the days the account supplied the electricity count.
+- **Octopoints held now**, and their worth, on the period holding today.
+- **Private:** kept on the page only, never in the device cache. Octopus's free-text note on a credit is not
+  asked for, and an account number in a title is masked (a referral names another customer's).
+- **Three small questions a visit** (more pages for a long history), beside the months; a failure never
+  stops the bills.
+- **Octopus only.** EDF's schema has the same fields, but no EDF account's answer has been seen, so
+  `credits` is off for it in `src/suppliers.js`.
+- **Left out:** the Octoplus events (Saving Sessions, Power Ups, which hour a Weekend Happy Hour credit was
+  for). They are on Octopus's app API, undocumented and on another host: the token would go to a third
+  address, and the CSP and the promise in §2 would have to change.
+
 ### 5.4 Rate limits
 
 Kraken limits by query points per hour, **per account**, so each user spends their own. EMT's

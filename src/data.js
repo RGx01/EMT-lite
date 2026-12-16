@@ -3,6 +3,7 @@
 
 import { recoverCosts } from './kraken.js';
 import { supplierOf } from './suppliers.js';
+import { creditsFor } from './credits.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
 import { anchorFromBillingDay } from './periods.js';
@@ -254,7 +255,48 @@ export class AccountData {
     this.published = new Map();   // slot start ms → p/kWh exc VAT (Agile)
     this.loaded = [];             // month starts loaded
     this.floor = null;            // the oldest month shown, once Octopus has nothing older (trimEmptyTail)
+    this.credits = [];            // per account that supplies electricity (loadCredits); never cached
+    this.creditsFailed = false;
     this._rebuild();
+  }
+
+  /** The credits, statements and Octopoints of each account supplying the electricity, where its
+   *  supplier gives them (src/suppliers.js `credits`). Asked once a visit, and again for older months;
+   *  kept on the page only, never on the device. A failure never stops the bills: it keeps what was
+   *  read before, and the card says so. */
+  async loadCredits(fromKey) {
+    const srcs = [...new Set(supplySpans(this.info.import).map((sp) => sp.src))];
+    const asked = srcs.filter((src) => supplierOf(this.info.sources?.[src]?.supplier ?? this.info.supplier).credits);
+    let failed = false;
+    const got = await Promise.all(asked.map(async (src) => {
+      const { octo, number } = this.via('import', src ?? undefined);
+      const [c, s, p] = await Promise.allSettled([octo.credits(number, fromKey), octo.statements(number, fromKey), octo.pointsBalance(number)]);
+      const before = this.credits.find((x) => x.src === src);
+      if (c.status === 'rejected') failed = true;
+      return { src,
+        credits: c.status === 'fulfilled' ? c.value : before?.credits || [],
+        statements: s.status === 'fulfilled' ? s.value : before?.statements || [],
+        points: p.status === 'fulfilled' ? p.value : before?.points ?? null };
+    }));
+    this.credits = got;
+    this.creditsFailed = failed;
+  }
+
+  /** The bill card's credits for [start, end) days: { groups, pence, points, gas, failed }. The points
+   *  are held now, so only the period holding today has them, from the account supplying it now. */
+  creditsIn(start, end, today = todayKey()) {
+    const spans = supplySpans(this.info.import);
+    const srcOn = (k) => piecesBySupplier([{ start: k, end: addDays(k, 1) }], spans)[0].src;
+    const each = this.credits.map((a) => creditsFor(a, start, end, today, (k) => srcOn(k) === a.src));
+    const now = today >= start && today < end ? this.credits.find((a) => a.src === srcOn(today)) : null;
+    return {
+      groups: each.flatMap((x) => x.groups),
+      pence: each.reduce((t, x) => t + x.pence, 0),
+      points: now?.points ?? null,
+      // a credit is the whole account's: with gas on it too, this card's bill is only part of it
+      gas: this.credits.some((a, i) => each[i].groups.length && (a.src == null ? this.info.gas : supplySpans(this.info.gas).some((sp) => sp.src === a.src))),
+      failed: this.creditsFailed,
+    };
   }
 
   _rebuild() {

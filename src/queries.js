@@ -48,6 +48,25 @@ export const GAS_MEASUREMENTS = `query gas($n: String!, $mprn: String!, $start: 
           edges { node { value unit ... on IntervalMeasurementType { startAt endAt } } }
           pageInfo { hasNextPage endCursor } } } } }`;
 
+/** The account's transactions from a posted date, for its credits: the filter takes charge categories,
+ *  not "credit", so every one is read and the credits kept (src/credits.js). Their notes are not asked for. */
+export const CREDITS = `query credits($n: String!, $from: Date!, $after: String) { account(accountNumber: $n) {
+      transactions(fromDate: $from, first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        edges { node { __typename id postedDate createdAt title reasonCode isReversed billingDocumentIdentifier
+          amounts { grossDetails { amountAsMinorUnits } } } } } } }`;
+
+/** The statements issued from a date: the one a credit names says which bill it belongs to. */
+export const STATEMENTS = `query statements($n: String!, $from: Date, $after: String) { account(accountNumber: $n) {
+      bills(issuedFromDate: $from, first: 24, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        edges { node { id billType fromDate toDate issuedDate
+          ... on StatementType { consumptionStartDate consumptionEndDate } } } } } }`;
+
+/** The Octopoints held now, and what they are worth. */
+export const POINTS_BALANCE = `query points($n: String!) { loyaltyPointsBalance(input: { accountNumber: $n }) {
+      loyaltyPoints totalMonetaryAmountDetails { amountAsMinorUnits } } }`;
+
 /** Every document, by name, for the schema check. */
 /** The input fields EMT-Lite sends in a variable, which document validation never sees (the sign-in's
  *  `$input`): the Kraken check looks each one up itself (docs/suppliers-design.md §2.3). A field is
@@ -70,4 +89,7 @@ export const ALL_DOCUMENTS = {
   measurementsImport: measurementsQuery('CONSUMPTION'),
   measurementsExport: measurementsQuery('GENERATION'),
   measurementsGas: GAS_MEASUREMENTS,
+  credits: CREDITS,
+  statements: STATEMENTS,
+  pointsBalance: POINTS_BALANCE,
 };

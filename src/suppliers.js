@@ -12,6 +12,7 @@ export const SUPPLIERS = {
     // email and password are deprecated on Kraken (design §2.3): offered only where a key is hard to get
     password: false,
     passwordFirst: false,
+    credits: true,                 // its credits and Octopoints on the bill card (src/credits.js)
   },
   edf: {
     id: 'edf',
@@ -23,6 +24,8 @@ export const SUPPLIERS = {
     // EDF shows its customers no key that we know of (an EDF integration mints one): the form opens
     // on email and password, with the key a click away (the user, 7 Dec 2026; design §3.1)
     passwordFirst: true,
+    // its API has the same fields, but no EDF account's answer has been seen: off until one has
+    credits: false,
   },
 };
 

@@ -1,0 +1,112 @@
+// The credits on an Octopus account, and the statement each belongs to (design §5.6). EMT's rules
+// (EMT's account_credits.py, checked there against real statements). Pure: no page, no network.
+//
+//   - a credit is on the statement it names; else on the first one issued on or after the day it was
+//     made, as its posted date is often back-dated;
+//   - a statement's own days run from the last statement to this one, a few days into the next bill,
+//     so its bill is the one holding a fortnight before its last day (chargedDay);
+//   - a reversed or negative credit, or a re-billed charge, corrects an earlier statement: listed as
+//     the statement lists it, and not counted.
+//
+// Amounts are whole pence, VAT included.
+
+import { addDays, dayKeyOf } from './time.js';
+
+const REBILLED = 'REVERSED_ACCOUNT_CHARGE';
+// titles as the statement prints them, where the API's differ
+const TITLES = { REFERRAL_REWARD: 'Referral reward', [REBILLED]: 'Reversed account charge' };
+
+/** Text with any account number masked: a referral credit's title names another customer's. */
+export const withoutAccountNumbers = (text) => String(text ?? '').replace(/\bA-[0-9A-F]{8}\b/gi, 'A-…');
+
+const day = (v) => (v ? String(v).slice(0, 10) : null);
+
+/** A transaction as a credit, or null for a charge or a payment. Octopus's note on it (free text,
+ *  which can be personal) is not asked for. */
+export function parseCredit(n) {
+  const pence = Number(n?.amounts?.grossDetails?.amountAsMinorUnits ?? NaN);
+  if (n?.__typename !== 'Credit' || !n.id || !n.postedDate || !Number.isFinite(pence)) return null;
+  return {
+    id: String(n.id),
+    posted: day(n.postedDate),
+    made: n.createdAt ? dayKeyOf(Date.parse(n.createdAt)) : day(n.postedDate),
+    title: TITLES[n.reasonCode] || withoutAccountNumbers(n.title).trim() || 'Credit',
+    reason: n.reasonCode || null,
+    reversed: Boolean(n.isReversed),
+    pence,
+    statement: n.billingDocumentIdentifier != null ? String(n.billingDocumentIdentifier) : null,
+  };
+}
+
+/** A bill as a statement, or null for anything else (an invoice, one not issued). */
+export function parseStatement(n) {
+  if (n?.billType !== 'STATEMENT' || !n.id || !n.issuedDate) return null;
+  return { id: String(n.id), issued: day(n.issuedDate), from: day(n.fromDate), to: day(n.toDate),
+    chargedFrom: day(n.consumptionStartDate), chargedTo: day(n.consumptionEndDate) };
+}
+
+/** The Octopoints held, { points, pence }, or null for an account without them. */
+export function parsePoints(b) {
+  if (b?.loyaltyPoints == null || !Number.isFinite(Number(b.loyaltyPoints))) return null;
+  const worth = b.totalMonetaryAmountDetails?.amountAsMinorUnits;
+  return { points: Number(b.loyaltyPoints), pence: worth != null && Number.isFinite(Number(worth)) ? Number(worth) : null };
+}
+
+export const counted = (c) => c.pence > 0 && !c.reversed && c.reason !== REBILLED;
+
+/** The day that says which bill a statement is for. What it charged for is given on few of them;
+ *  its own days stand in. */
+export function chargedDay(st) {
+  const [first, last] = st.chargedTo ? [st.chargedFrom, st.chargedTo] : [st.from, st.to || st.issued];
+  const k = addDays(last, -14);
+  return first && first > k ? first : k;
+}
+
+const byIssue = (a, b) => a.issued.localeCompare(b.issued) || a.id.localeCompare(b.id);
+
+/** Where a credit belongs: { statement }, or { early: true } (made before the oldest statement held),
+ *  or {} (not on a statement yet). `statements` in order of issue. */
+function placeOf(c, statements) {
+  const named = c.statement && statements.find((s) => s.id === c.statement);
+  if (named) return { statement: named };
+  const oldest = statements.map((s) => s.from || s.issued).sort()[0];
+  if (c.made < oldest) return { early: true };
+  const next = statements.find((s) => s.issued >= c.made);
+  return next ? { statement: next } : {};
+}
+
+/**
+ * The credits for the bill period [start, end) (day keys): { groups: [{ heading, credits,
+ * corrections }], pence }, `pence` the total counted. Credits not on a statement yet are in the
+ * period holding `today`. With no statement read, each is placed by its posted date, and the heading
+ * says so. `suppliedOn(day)`: whether this account supplied the electricity that day; after a switch
+ * its credits are not the new supplier's bill's.
+ */
+export function creditsFor({ credits, statements }, start, end, today, suppliedOn = () => true) {
+  const inside = (k) => k >= start && k < end && suppliedOn(k);
+  const sts = [...(statements || [])].sort(byIssue);
+  const groups = new Map();       // key → { heading, order, credits, corrections }
+  const put = (key, order, heading, c) => {
+    if (!groups.has(key)) groups.set(key, { heading, order, credits: [], corrections: [] });
+    groups.get(key)[counted(c) ? 'credits' : 'corrections'].push(c);
+  };
+  for (const c of credits || []) {
+    if (!c.pence) continue;
+    if (!sts.length) {
+      if (inside(c.posted)) put('dated', '0', 'Credits dated in this period (statements not read)', c);
+      continue;
+    }
+    const { statement: st, early } = placeOf(c, sts);
+    if (st) { if (inside(chargedDay(st))) put(st.id, `1${st.issued}${st.id}`, `Credits on your statement of ${shortDay(st.issued)}`, c); }
+    else if (early) { if (inside(c.posted)) put('early', '0', 'Credits dated in this period', c); }
+    else if (inside(today)) put('waiting', '2', 'Credits not on a statement yet', c);
+  }
+  const order = (a, b) => a.posted.localeCompare(b.posted) || a.id.localeCompare(b.id);
+  const out = [...groups.values()].sort((a, b) => a.order.localeCompare(b.order))
+    .map((g) => ({ heading: g.heading, credits: g.credits.sort(order), corrections: g.corrections.sort(order) }));
+  return { groups: out, pence: out.flatMap((g) => g.credits).reduce((t, c) => t + c.pence, 0) };
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '7 Dec'. */
+export const shortDay = (k) => `${Number(k.slice(8, 10))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`;
