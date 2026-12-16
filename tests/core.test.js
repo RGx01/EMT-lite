@@ -1797,7 +1797,7 @@ describe('an account number in the header', () => {
 });
 
 import { parseCredit, parseStatement, parsePoints, creditsFor, chargedDay } from '../src/credits.js';
-import { creditRows, creditNotes } from '../src/bills.js';
+import { creditRows, creditNotes, afterCredits, totalLabel } from '../src/bills.js';
 
 describe('credits on the bill (design \u00a75.6)', () => {
   // a bill of 3 Oct \u2013 2 Nov; its statement is issued on the 8th and its own days run to then
@@ -1867,7 +1867,29 @@ describe('credits on the bill (design \u00a75.6)', () => {
       'Credits on your statement of 8 Nov', 'Weekend Happy Hour credited 20 Oct \u2212\u00a31.50', 'Corrections, not counted', 'Weekend Happy Hour credited 21 Oct \u00a33.00',
       'Credits  \u2212\u00a31.50', 'Electricity bill after credits  \u00a348.50', 'Octoplus', 'Octopoints held now 800 worth \u00a31.00']);
     expect(creditNotes(cr).some((n) => n.text.includes('gas included'))).toBe(true);
+    const label = (o, exp) => creditRows({ ...cr, ...o }, 5000, exp).find((r) => / after /.test(r.text || '')).text;
+    expect(label({ gas: false }, true)).toBe('Bill after export and credits');
+    expect(label({ gas: false }, false)).toBe('Bill after credits');
+    expect(label({ gas: true }, true)).toBe('Electricity bill after export and credits');
     expect(creditRows({ groups: [], pence: 0, points: null }, 5000)).toEqual([]);
+  });
+});
+
+describe('the headline, with credits', () => {
+  it('is the card\u2019s last line, to the penny, and says what is off it', () => {
+    const cr = { groups: [], pence: 245, gas: false, points: null };
+    for (const total of [13105, 13104.6, 13105.4, 100]) {          // the last: credits of more than the bill
+      const last = creditRows(cr, total, true).at(-1);
+      expect(last.text).toBe(`Bill ${totalLabel(true, cr)}`);
+      expect(last.value).toBe(pounds(afterCredits(total, cr)));
+    }
+    expect(pounds(afterCredits(13105, cr))).toBe('\u00a3128.60');
+    expect(pounds(afterCredits(100, cr))).toBe('\u2212\u00a31.45');
+  });
+  it('without credits, or before they are in, is the bill as it was', () => {
+    expect(afterCredits(13104.6, { pence: 0 })).toBe(13104.6);
+    expect(afterCredits(13104.6, undefined)).toBe(13104.6);
+    expect([totalLabel(false, null), totalLabel(true, { pence: 0 }), totalLabel(false, { pence: 1 })]).toEqual(['total', 'after export', 'after credits']);
   });
 });
 
