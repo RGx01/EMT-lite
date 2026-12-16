@@ -1,3 +1,4 @@
+import { concealed } from './conceal.js';
 import { Kraken } from './kraken.js';
 import { supplierOf, rememberedSignIns } from './suppliers.js';
 import { AccountData, describeAccount, joinAccounts, monthsToLoad, provisionalMonths, DEFAULT_MONTHS, billingFromDay, chooseBilling } from './data.js';
@@ -81,12 +82,13 @@ function redraw() {
   });
 }
 
-function signedIn(who) {
+/** Open the page on these accounts: text, or nodes (an account number comes hidden, conceal.js). */
+function signedIn(...who) {
   $('signin').hidden = true;
   $('app').hidden = false;
   $('tabs').hidden = false;
   $('forget').hidden = false;
-  $('who').textContent = who;
+  $('who').replaceChildren(...who);
 }
 
 /** A line above the page that stays while data loads (status changes as it goes). */
@@ -299,7 +301,10 @@ async function begin() {
   const joined = joinAccounts(accounts.map((a) => ({ supplier: a.supplier, info: a.info })));
   joined.sources.forEach((src, i) => { src.client = accounts[i].client; });
   octo = accounts[joined.import?.src ?? joined.gas?.src ?? 0].client;
-  signedIn(accounts.map((a) => `${supplierOf(a.supplier).name} ${a.number}`).join(' · '));
+  signedIn(...accounts.flatMap((a, i) => [
+    `${i ? ' · ' : ''}${supplierOf(a.supplier).name} `,
+    concealed(a.number, `${supplierOf(a.supplier).name} account number`),
+  ]));
   $('add-supplier').hidden = false;
   closeAdding();
   notice('');
