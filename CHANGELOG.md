@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.7] — 2026-12-16
+
 - **The total at the top of the bill, and in the bar that stays as you scroll, is now after credits**, so
   they match the bill's last line, as do the comparisons with the previous bill and last year. The figures
   move by your credits; the bill before them is still listed. Each says what is off it: "after export and
@@ -199,7 +201,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.6...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.7...dev
+[2026.12.7]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.7
 [2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6
 [2026.12.5]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.5
 [2026.12.4]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.4
