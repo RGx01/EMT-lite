@@ -12,7 +12,7 @@ import { rateLine, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCos
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
-import { shortDay } from './credits.js';
+import { shortDay, eventTime } from './credits.js';
 
 export { PROVISIONAL_DAYS };
 
@@ -175,7 +175,9 @@ export function cardNotes(s, who = 'Octopus') {
  *  and not counted. `total` is the bill before credits, in pence. Pure. */
 export function creditRows(cr, total) {
   const out = [];
-  const line = (c, cls) => ({ text: c.title, mid: shortDay(c.posted), value: pounds(-c.pence), cls });
+  // an event's own time where it is known; else the day of the credit, said to be that
+  const when = (c) => (c.event ? `${eventTime(c.event)}${c.event.kwh != null ? ` · ${c.event.kwh.toFixed(1)} kWh` : ''}` : `credited ${shortDay(c.posted)}`);
+  const line = (c, cls) => ({ text: c.title, mid: when(c), value: pounds(-c.pence), cls });
   for (const g of cr.groups) {
     if (g.credits.length) out.push({ head: g.heading }, ...g.credits.map((c) => line(c, null)));
     if (g.corrections.length) {
@@ -187,9 +189,16 @@ export function creditRows(cr, total) {
     out.push({ text: 'Credits', mid: '', value: pounds(-cr.pence), cls: 'total' },
       { text: cr.gas ? 'Electricity bill after credits' : 'Bill after credits', mid: '', value: pounds(penny(total) - cr.pence), cls: 'total' });
   }
+  const n = (v) => v.toLocaleString('en-GB');
+  if (cr.events?.length || cr.points) out.push({ head: 'Octoplus' });
+  for (const e of cr.events || []) {
+    const pts = `${n(e.points)} points`;
+    out.push({ text: e.label, mid: `${e.joined} joined`, cls: null,
+      value: e.due === e.joined ? 'points to come' : e.due ? `${pts}, ${e.due} to come` : pts });
+  }
   if (cr.points) {
     const p = cr.points;
-    out.push({ head: 'Octoplus' }, { text: 'Octopoints held now', mid: p.points.toLocaleString('en-GB'), value: p.pence != null ? `worth ${pounds(p.pence)}` : '', cls: null });
+    out.push({ text: 'Octopoints held now', mid: n(p.points), value: p.pence != null ? `worth ${pounds(p.pence)}` : '', cls: null });
   }
   return out;
 }
@@ -198,6 +207,7 @@ export function creditRows(cr, total) {
 export function creditNotes(cr) {
   const out = [];
   if (cr.failed) out.push({ cls: 'warn', text: 'Your credits could not be read from Octopus just now, so some may not be shown.' });
+  if (cr.eventsMissing) out.push({ cls: 'muted', text: 'Octopus did not give the times of your Weekend Happy Hours just now: the day each was credited is shown instead.' });
   if (cr.pence && cr.gas) out.push({ cls: 'muted', text: 'Credits are for your whole Octopus account, gas included; this bill is the electricity only.' });
   if (cr.pence) out.push({ cls: 'muted', text: 'The total at the top, and the comparisons, are before credits.' });
   return out;

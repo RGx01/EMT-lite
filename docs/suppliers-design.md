@@ -203,7 +203,8 @@ token a sign-in returns, as for a key.
 
 - `connect-src https://api.oegb-kraken.energy https://api.edfgb-kraken.energy`. The CSP test
   (`e2e/csp.spec.js`) and the Kraken schema check (`scripts/check-kraken.mjs`, run against both hosts)
-  follow.
+  follow. Since 16 Dec 2026 also `https://api.backend.octopus.energy`, for an Octopus account's Octoplus events
+  only (design §5.6).
 - The trust line: *"Your key, or your password, goes from this browser to your supplier — Octopus or EDF
   — and nowhere else."* README, SECURITY and CONTRIBUTING the same.
 - The form: a supplier choice (Octopus, EDF). Octopus shows the key box with its key link. EDF opens on

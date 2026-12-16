@@ -2,7 +2,8 @@
 
 EMT-Lite is a static page: an Octopus or EDF customer signs in and sees their bills and the
 half-hours their supplier has no reading for. Everything runs in the browser, and the page talks only
-to the suppliers' APIs, `api.oegb-kraken.energy` (Octopus) and `api.edfgb-kraken.energy` (EDF). Changes must keep it that way. [docs/design.md](docs/design.md) is the
+to the suppliers' APIs, `api.oegb-kraken.energy` (Octopus) and `api.edfgb-kraken.energy` (EDF), and, for the
+Octoplus events joined, Octopus's app API, `api.backend.octopus.energy`. Changes must keep it that way. [docs/design.md](docs/design.md) is the
 living design: read the section a change touches, and update it in the same pull request.
 
 ## Reporting a problem

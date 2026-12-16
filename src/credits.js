@@ -8,9 +8,12 @@
 //   - a reversed or negative credit, or a re-billed charge, corrects an earlier statement: listed as
 //     the statement lists it, and not counted.
 //
+//   - a Weekend Happy Hour credit does not say which hour it pays, so it is paired with the events
+//     joined (matchHappyHours), and left unpaired rather than guessed.
+//
 // Amounts are whole pence, VAT included.
 
-import { addDays, dayKeyOf } from './time.js';
+import { addDays, dayKeyOf, localParts, midnight } from './time.js';
 
 const REBILLED = 'REVERSED_ACCOUNT_CHARGE';
 // titles as the statement prints them, where the API's differ
@@ -31,6 +34,7 @@ export function parseCredit(n) {
     posted: day(n.postedDate),
     made: n.createdAt ? dayKeyOf(Date.parse(n.createdAt)) : day(n.postedDate),
     title: TITLES[n.reasonCode] || withoutAccountNumbers(n.title).trim() || 'Credit',
+    madeAt: n.createdAt ? Date.parse(n.createdAt) : null,
     reason: n.reasonCode || null,
     reversed: Boolean(n.isReversed),
     pence,
@@ -50,6 +54,54 @@ export function parsePoints(b) {
   if (b?.loyaltyPoints == null || !Number.isFinite(Number(b.loyaltyPoints))) return null;
   const worth = b.totalMonetaryAmountDetails?.amountAsMinorUnits;
   return { points: Number(b.loyaltyPoints), pence: worth != null && Number.isFinite(Number(worth)) ? Number(worth) : null };
+}
+
+// an event's time as the API gives it; one without an offset is UTC
+const instant = (s) => (s ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}Z`) : NaN);
+
+/** An Octoplus event joined, or null for one that cannot be read. */
+export function parseEvent(e) {
+  const start = instant(e?.startAt);
+  if (e?.eventId == null || !e.eventType || !Number.isFinite(start)) return null;
+  const end = instant(e.endAt);
+  return { id: Number(e.eventId), type: e.eventType, start, end: Number.isFinite(end) ? end : null,
+    pence: e.rewardGivenInPence ?? null, points: e.rewardGivenInOctoPoints ?? null, kwh: e.energyUsedInKwh ?? null };
+}
+
+export const HAPPY_HOUR = 'WEEKEND_HAPPY_HOUR';
+// The longest a credit is looked back from for its event: they are paid within about a fortnight. EMT
+// holds every credit, so can take the oldest unpaid event; the page has only the months it shows and two
+// before (main.js), and without a limit the first credit here would take an event paid long ago.
+export const PAID_WITHIN_DAYS = 45;
+
+/**
+ * { credit id: event } for the Weekend Happy Hour credits that pay a joined event: each credit, oldest
+ * first, takes the oldest event not yet paid with the same reward that ended before it was made.
+ * Octopus pays them in order. Two events with the same reward could be swapped; no total moves.
+ */
+export function matchHappyHours(credits, events) {
+  const evs = (events || []).filter((e) => e.type === HAPPY_HOUR && e.pence != null).sort((a, b) => a.start - b.start || a.id - b.id);
+  const madeAt = (c) => c.madeAt ?? midnight(addDays(c.made, 1));
+  const used = new Set(), out = new Map();
+  for (const c of (credits || []).filter((x) => x.reason === HAPPY_HOUR && counted(x))
+    .sort((a, b) => madeAt(a) - madeAt(b) || a.posted.localeCompare(b.posted) || a.id.localeCompare(b.id))) {
+    const made = madeAt(c), since = made - PAID_WITHIN_DAYS * 86400000;
+    const e = evs.find((x) => !used.has(x.id) && x.pence === c.pence && (x.end ?? x.start) <= made && x.start >= since);
+    if (e) { used.add(e.id); out.set(c.id, e); }
+  }
+  return out;
+}
+
+const EVENT_LABELS = { TURN_DOWN: 'Saving Sessions', TURN_UP: 'Power Ups' };
+
+/** The events that pay in Octopoints, taken part in over [start, end) days: { label, joined, points,
+ *  due }, `due` those whose points are not worked out yet. */
+export function eventsFor(events, start, end, suppliedOn = () => true) {
+  const inside = (e) => { const k = dayKeyOf(e.start); return k >= start && k < end && suppliedOn(k); };
+  return Object.entries(EVENT_LABELS).map(([type, label]) => {
+    const took = (events || []).filter((e) => e.type === type && inside(e));
+    return { label, joined: took.length, points: took.reduce((t, e) => t + (e.points || 0), 0), due: took.filter((e) => e.points == null).length };
+  }).filter((x) => x.joined);
 }
 
 export const counted = (c) => c.pence > 0 && !c.reversed && c.reason !== REBILLED;
@@ -110,3 +162,12 @@ export function creditsFor({ credits, statements }, start, end, today, suppliedO
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** '7 Dec'. */
 export const shortDay = (k) => `${Number(k.slice(8, 10))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`;
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const clock = (ms) => { const p = localParts(ms); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+/** 'Sun 1 Nov, 11:00–12:00', UK local time. */
+export function eventTime(e) {
+  const k = dayKeyOf(e.start);
+  const weekday = DAYS[new Date(`${k}T12:00:00Z`).getUTCDay()];
+  return `${weekday} ${shortDay(k)}, ${clock(e.start)}${e.end ? `–${clock(e.end)}` : ''}`;
+}
