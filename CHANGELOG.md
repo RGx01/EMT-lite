@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **The total at the top of the bill, and in the bar that stays as you scroll, is now after credits**, so
+  they match the bill's last line, as do the comparisons with the previous bill and last year. The figures
+  move by your credits; the bill before them is still listed. Each says what is off it: "after export and
+  credits".
+
 ## [2026.12.6] — 2026-12-16
 
 - **Your Octopus credits are on the bill.** Weekend Happy Hours, referrals, goodwill and the like are
