@@ -64,6 +64,7 @@ exists now, so later commands need no `--force`.
 | `src/suppliers.js` | the suppliers: Octopus and EDF, each its own Kraken host |
 | `src/queries.js` | every GraphQL document the page sends, checked weekly against each supplier's schema |
 | `src/data.js` | picks meters and the billing rule; loads months newest first |
+| `src/credits.js` | the account's credits, and the bill each belongs to |
 | `src/measurements.js` | Octopus measurement nodes → half-hours (pence, ex VAT) |
 | `src/time.js`, `src/vat.js` | UK local time; VAT by date (domestic) or the business rate |
 | `src/periods.js`, `src/bill.js`, `src/rates.js` | period cutting, the bill card's arithmetic, the rate line |

@@ -3,6 +3,7 @@ import { Kraken } from './kraken.js';
 import { supplierOf, rememberedSignIns } from './suppliers.js';
 import { AccountData, describeAccount, joinAccounts, monthsToLoad, provisionalMonths, DEFAULT_MONTHS, billingFromDay, chooseBilling } from './data.js';
 import { DemoOctopus, demoAccountInfo, DEMO_NUMBER } from './demo.js';
+import { parseKey, addMonths } from './time.js';
 import { deviceCache, deleteDeviceCache } from './cache.js';
 import { BillsView } from './bills.js';
 import { renderHeatmap } from './heatmap.js';
@@ -192,6 +193,8 @@ async function start(o, info) {
       }
     },
   });
+  creditsFrom = null;
+  loadCredits();
   await loadMonths(monthsToLoad(monthsWanted));
 }
 
@@ -218,6 +221,8 @@ async function refreshRecent() {
   status(`Updating the last few days from ${sup()}…`);
   try {
     for (const m of months) { await mine.refreshMonth(m); if (data !== mine) return; }
+    await loadCredits(true);
+    if (data !== mine) return;
     redraw();
     status('Up to date.');
   } catch (e) {
@@ -226,6 +231,20 @@ async function refreshRecent() {
 }
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRecent(); });
+
+// The credits load beside the months and draw when they land: the bills never wait for them. Asked
+// from two months before the oldest month shown, as a credit can be posted before its statement.
+let creditsFrom = null;
+async function loadCredits(again = false) {
+  const mine = data;
+  if (!mine?.info.import) return;
+  const { y, m } = parseKey(monthsToLoad(monthsWanted).at(-1).start);
+  const from = addMonths(y, m, 1, -2);
+  if (!again && creditsFrom != null && creditsFrom <= from) return;
+  creditsFrom = from;
+  await mine.loadCredits(from);
+  if (data === mine) redraw();
+}
 
 /** Load `months`; `more` when the button asked, so an empty batch says Octopus has nothing older. */
 async function loadMonthsNow(months, more = false) {
@@ -463,7 +482,7 @@ $('more').addEventListener('click', async () => {
   // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
   const next = monthsToLoad(monthsWanted + 1);
   monthsWanted += 12;
-  if (await loadMonths(next, true)) await loadMonths(monthsToLoad(monthsWanted), true);
+  if (await loadMonths(next, true)) { loadCredits(); await loadMonths(monthsToLoad(monthsWanted), true); }
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 // the heatmap fits its width (src/heatmap.js): draw it again when that changes, as a phone turns

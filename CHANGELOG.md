@@ -11,6 +11,12 @@ can be explained.
 
 ## [Unreleased]
 
+- **Your Octopus credits are on the bill.** Weekend Happy Hours, referrals, goodwill and the like are
+  listed under the bill they were credited on, with the bill after them. The total at the top and the
+  comparisons stay before credits. Corrections a statement lists are shown and not counted.
+- **The Octopoints you hold**, and what they are worth, on the current bill.
+- Both are read when the page opens and never stored on your device. Octopus accounts only for now.
+
 ## [2026.12.5] — 2026-12-16
 
 - **Your account number is blurred in the top bar**, so a screenshot does not give it away. Click it to

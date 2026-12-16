@@ -6,7 +6,8 @@
 // obtainKrakenToken, and is not kept: the page holds the token (about an hour) and the refresh token.
 // No mutation other than obtainKrakenToken is ever sent.
 
-import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measurementsQuery, GAS_MEASUREMENTS } from './queries.js';
+import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measurementsQuery, GAS_MEASUREMENTS, CREDITS, STATEMENTS, POINTS_BALANCE } from './queries.js';
+import { parseCredit, parseStatement, parsePoints } from './credits.js';
 import { parseNode, parseGasNode } from './measurements.js';
 import { isoLocal, midnight, addDays, addMonths, parseKey, noon } from './time.js';
 import { supplierOf } from './suppliers.js';
@@ -229,6 +230,37 @@ export class Kraken {
         if (iv) out.push(iv);
       }
       if (!conn.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) break;
+      after = conn.pageInfo.endCursor;
+    }
+    return out;
+  }
+
+  /** The account's credits posted on or after `fromKey`. */
+  async credits(number, fromKey) {
+    return this._pagedAccount(CREDITS, { n: number, from: fromKey }, 'transactions', parseCredit);
+  }
+
+  /** The statements issued on or after `fromKey`. */
+  async statements(number, fromKey) {
+    return this._pagedAccount(STATEMENTS, { n: number, from: fromKey }, 'bills', parseStatement);
+  }
+
+  /** The Octopoints held now, { points, pence }, or null. */
+  async pointsBalance(number) {
+    return parsePoints((await this.gql(POINTS_BALANCE, { n: number })).loyaltyPointsBalance);
+  }
+
+  /** Every page of one of the account's own connections, each node through `parse`. */
+  async _pagedAccount(q, vars, field, parse) {
+    const out = [];
+    let after = null;
+    for (let page = 0; page < 50; page++) {
+      const conn = (await this.gql(q, { ...vars, after })).account?.[field];
+      for (const e of conn?.edges || []) {
+        const x = parse(e?.node);
+        if (x) out.push(x);
+      }
+      if (!conn?.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) break;
       after = conn.pageInfo.endCursor;
     }
     return out;

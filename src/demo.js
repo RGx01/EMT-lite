@@ -115,6 +115,33 @@ export class DemoOctopus {
     return out;
   }
   async measurementsBetween() { return []; }
+  // a statement a month, three days into the next bill; two Weekend Happy Hours on most, and now and
+  // then a thank-you. The month now has one not on a statement yet.
+  async statements(_n, fromKey) {
+    return this._months(fromKey).map((k) => ({ id: k, issued: k, from: addMonths(parseKey(k).y, parseKey(k).m, 17, -1), to: k, chargedFrom: null, chargedTo: null }));
+  }
+  async credits(_n, fromKey) {
+    const out = [];
+    const add = (posted, title, pence, statement) => out.push({ id: `${posted}${title}`, posted, made: posted, title, reason: null, reversed: false, pence, statement });
+    for (const k of this._months(fromKey)) {
+      const r = rng(seedOf(`credit:${k}`));
+      add(addDays(k, -12), 'Weekend Happy Hour', 40 + Math.round(r() * 160), k);
+      if (r() < 0.7) add(addDays(k, -5), 'Weekend Happy Hour', 40 + Math.round(r() * 160), k);
+      if (r() < 0.2) add(addDays(k, -3), 'Thank you for your patience', 500, k);
+    }
+    add(addDays(todayKey(), -1), 'Weekend Happy Hour', 95, null);
+    return out;
+  }
+  async pointsBalance() { return { points: 2400, pence: 300 }; }
+  /** The 17th of each month from `fromKey` to today. */
+  _months(fromKey) {
+    const { y, m } = parseKey(fromKey), today = todayKey(), out = [];
+    for (let i = 0; ; i++) {
+      const k = addMonths(y, m, 17, i);
+      if (k > today) return out;
+      if (k >= fromKey) out.push(k);
+    }
+  }
   async publishedRates() { return []; }
 }
 
