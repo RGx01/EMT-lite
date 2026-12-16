@@ -12,6 +12,7 @@ import { rateLine, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCos
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
+import { shortDay, eventTime } from './credits.js';
 
 export { PROVISIONAL_DAYS };
 
@@ -166,6 +167,49 @@ export function cardNotes(s, who = 'Octopus') {
     muted(`Agile: as on Octopus’s statement, each half-hour is priced at its kWh rounded to 0.01${moved}.`
       + ' The heatmap and day charts show the meter’s kWh.');
   }
+  return out;
+}
+
+/** The bill card's rows for its credits (AccountData.creditsIn): { head } or { text, mid, value, cls }.
+ *  A credit comes off the bill, so it is printed with a minus, as export is; a correction is listed
+ *  and not counted. `total` is the bill before credits, in pence. Pure. */
+export function creditRows(cr, total) {
+  const out = [];
+  // an event's own time where it is known; else the day of the credit, said to be that
+  const when = (c) => (c.event ? `${eventTime(c.event)}${c.event.kwh != null ? ` · ${c.event.kwh.toFixed(1)} kWh` : ''}` : `credited ${shortDay(c.posted)}`);
+  const line = (c, cls) => ({ text: c.title, mid: when(c), value: pounds(-c.pence), cls });
+  for (const g of cr.groups) {
+    if (g.credits.length) out.push({ head: g.heading }, ...g.credits.map((c) => line(c, null)));
+    if (g.corrections.length) {
+      out.push({ head: `${g.credits.length ? 'Corrections' : g.heading.replace(/^Credits/, 'Corrections')}, not counted` },
+        ...g.corrections.map((c) => line(c, 'not-counted')));
+    }
+  }
+  if (cr.pence) {
+    out.push({ text: 'Credits', mid: '', value: pounds(-cr.pence), cls: 'total' },
+      { text: cr.gas ? 'Electricity bill after credits' : 'Bill after credits', mid: '', value: pounds(penny(total) - cr.pence), cls: 'total' });
+  }
+  const n = (v) => v.toLocaleString('en-GB');
+  if (cr.events?.length || cr.points) out.push({ head: 'Octoplus' });
+  for (const e of cr.events || []) {
+    const pts = `${n(e.points)} points`;
+    out.push({ text: e.label, mid: `${e.joined} joined`, cls: null,
+      value: e.due === e.joined ? 'points to come' : e.due ? `${pts}, ${e.due} to come` : pts });
+  }
+  if (cr.points) {
+    const p = cr.points;
+    out.push({ text: 'Octopoints held now', mid: n(p.points), value: p.pence != null ? `worth ${pounds(p.pence)}` : '', cls: null });
+  }
+  return out;
+}
+
+/** The notes that go with them. Pure. */
+export function creditNotes(cr) {
+  const out = [];
+  if (cr.failed) out.push({ cls: 'warn', text: 'Your credits could not be read from Octopus just now, so some may not be shown.' });
+  if (cr.eventsMissing) out.push({ cls: 'muted', text: 'Octopus did not give the times of your Weekend Happy Hours just now: the day each was credited is shown instead.' });
+  if (cr.pence && cr.gas) out.push({ cls: 'muted', text: 'Credits are for your whole Octopus account, gas included; this bill is the electricity only.' });
+  if (cr.pence) out.push({ cls: 'muted', text: 'The total at the top, and the comparisons, are before credits.' });
   return out;
 }
 
@@ -510,11 +554,14 @@ export class BillsView {
     row('Total incl. VAT', '', pounds(b.incTotal), 'total');
     if (s.exportKwh) row('Export', kwh(s.billExportKwh), `−${pounds(b.exportCredit)}`);
     if (s.exportKwh) row('Bill after export', '', pounds(b.total), 'total');
+    const cr = this.data.creditsIn?.(p.start, p.end);
+    if (cr) for (const r of creditRows(cr, b.total)) { if (r.head) sub(r.head); else row(r.text, r.mid, r.value, r.cls); }
     card.append(t);
 
     const notes = el('ul', 'bill-notes');
     const who = this.data.supplierIn?.(p.start, p.end) || 'Octopus';
     for (const n of cardNotes(s, who)) notes.append(el('li', n.cls, n.text));
+    if (cr) for (const n of creditNotes(cr)) notes.append(el('li', n.cls, n.text));
     notes.append(el('li', 'muted', vatNote(this.data.info.vat, who)));
     notes.append(caveat(who));
     card.append(notes);

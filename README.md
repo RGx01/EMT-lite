@@ -3,7 +3,9 @@
 Octopus Energy and EDF bills and a missing-data heatmap, drawn in the browser from your API key (or,
 for EDF, your email and password). It goes from your browser to your supplier — Octopus
 (`api.oegb-kraken.energy`) or EDF (`api.edfgb-kraken.energy`) — and nowhere else: the page is static
-files, and its Content-Security-Policy lets it connect only to those two.
+files. For an Octopus account the short-lived token, never the key, also asks Octopus's app API
+(`api.backend.octopus.energy`) which Octoplus events you joined. The page's Content-Security-Policy lets
+it connect to those three hosts and no other.
 
 The design is [docs/design.md](docs/design.md). What changed in each version is
 [CHANGELOG.md](CHANGELOG.md); the version you are on is in the page's footer.
@@ -64,6 +66,7 @@ exists now, so later commands need no `--force`.
 | `src/suppliers.js` | the suppliers: Octopus and EDF, each its own Kraken host |
 | `src/queries.js` | every GraphQL document the page sends, checked weekly against each supplier's schema |
 | `src/data.js` | picks meters and the billing rule; loads months newest first |
+| `src/credits.js` | the account's credits, and the bill each belongs to |
 | `src/measurements.js` | Octopus measurement nodes → half-hours (pence, ex VAT) |
 | `src/time.js`, `src/vat.js` | UK local time; VAT by date (domestic) or the business rate |
 | `src/periods.js`, `src/bill.js`, `src/rates.js` | period cutting, the bill card's arithmetic, the rate line |

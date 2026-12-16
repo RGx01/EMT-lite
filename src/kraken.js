@@ -1,12 +1,14 @@
 // The only code that talks to a supplier (design §4, §5). Each client is built for one supplier
 // (src/suppliers.js: Octopus at api.oegb-kraken.energy, EDF at api.edfgb-kraken.energy), and every
-// request goes to that supplier's host, which the page's CSP enforces as well.
+// request goes to that supplier's host, which the page's CSP enforces as well. One question, the Octoplus
+// events, goes to Octopus's app API instead (joinedEvents): the token goes there, never the key.
 //
 // The API key, or an email and password (EDF, docs/suppliers-design.md §3), is used once, for
 // obtainKrakenToken, and is not kept: the page holds the token (about an hour) and the refresh token.
 // No mutation other than obtainKrakenToken is ever sent.
 
-import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measurementsQuery, GAS_MEASUREMENTS } from './queries.js';
+import { TOKEN_MUTATION, ACCOUNT_NUMBERS, ACCOUNT_INFO, BILLING_TRIGGER, measurementsQuery, GAS_MEASUREMENTS, CREDITS, STATEMENTS, POINTS_BALANCE, JOINED_EVENTS } from './queries.js';
+import { parseCredit, parseStatement, parsePoints, parseEvent } from './credits.js';
 import { parseNode, parseGasNode } from './measurements.js';
 import { isoLocal, midnight, addDays, addMonths, parseKey, noon } from './time.js';
 import { supplierOf } from './suppliers.js';
@@ -134,11 +136,11 @@ export class Kraken {
     }
   }
 
-  _post(query, variables, auth) {
-    return this._slot(() => this._postNow(query, variables, auth));
+  _post(query, variables, auth, to) {
+    return this._slot(() => this._postNow(query, variables, auth, to));
   }
 
-  async _postNow(query, variables, auth) {
+  async _postNow(query, variables, auth, { url = this.gqlUrl, retries = RETRY_DELAYS.length } = {}) {
     if (/^\s*mutation\b/.test(query) && query !== TOKEN_MUTATION) {
       throw new KrakenError('EMT-Lite sends no mutations.');
     }
@@ -146,7 +148,7 @@ export class Kraken {
       await this._pace();
       let res;
       try {
-        res = await fetch(this.gqlUrl, {
+        res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: this.token } : {}) },
           body: JSON.stringify({ query, variables }),
@@ -154,18 +156,18 @@ export class Kraken {
           referrerPolicy: 'no-referrer',
         });
       } catch (e) {
-        if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
+        if (attempt < retries) { await sleep(RETRY_DELAYS[attempt]); continue; }
         throw new KrakenError(`Could not reach ${this.supplier.name}. Check your connection.`, { status: 0 });
       }
       if (res.status === 429 || res.status >= 500) {
-        if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
+        if (attempt < retries) { await sleep(RETRY_DELAYS[attempt]); continue; }
         throw new KrakenError(`${this.supplier.name} answered ${res.status}. Try again later.`, { status: res.status });
       }
       const body = await res.json().catch(() => ({}));
       const errors = body.errors || [];
       if (errors.length) {
         const code = errors[0]?.extensions?.errorCode || null;
-        if (code === 'KT-CT-1199' && attempt < RETRY_DELAYS.length) {
+        if (code === 'KT-CT-1199' && attempt < retries) {
           await sleep(RETRY_DELAYS[attempt] * 4);
           continue;
         }
@@ -229,6 +231,49 @@ export class Kraken {
         if (iv) out.push(iv);
       }
       if (!conn.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) break;
+      after = conn.pageInfo.endCursor;
+    }
+    return out;
+  }
+
+  /** The account's credits posted on or after `fromKey`. */
+  async credits(number, fromKey) {
+    return this._pagedAccount(CREDITS, { n: number, from: fromKey }, 'transactions', parseCredit);
+  }
+
+  /** The statements issued on or after `fromKey`. */
+  async statements(number, fromKey) {
+    return this._pagedAccount(STATEMENTS, { n: number, from: fromKey }, 'bills', parseStatement);
+  }
+
+  /** The Octopoints held now, { points, pence }, or null. */
+  async pointsBalance(number) {
+    return parsePoints((await this.gql(POINTS_BALANCE, { n: number })).loyaltyPointsBalance);
+  }
+
+  /** The Octoplus events the account joined, from Octopus's app API, with this sign-in's token (never
+   *  the key). Undocumented, so tried once more at most, and its answer not taken on trust: an answer
+   *  without the list is an error. Null for a supplier without one. */
+  async joinedEvents(number) {
+    if (!this.supplier.eventsApi) return null;
+    await this._ensureToken();
+    const d = await this._post(JOINED_EVENTS, { n: number }, true, { url: `${this.supplier.eventsApi}/v1/graphql/`, retries: 1 });
+    const list = d.savingSessions?.account?.joinedEvents;
+    if (!Array.isArray(list)) throw new KrakenError(`${this.supplier.name} did not return the events.`);
+    return list.map(parseEvent).filter(Boolean);
+  }
+
+  /** Every page of one of the account's own connections, each node through `parse`. */
+  async _pagedAccount(q, vars, field, parse) {
+    const out = [];
+    let after = null;
+    for (let page = 0; page < 50; page++) {
+      const conn = (await this.gql(q, { ...vars, after })).account?.[field];
+      for (const e of conn?.edges || []) {
+        const x = parse(e?.node);
+        if (x) out.push(x);
+      }
+      if (!conn?.pageInfo?.hasNextPage || !conn.pageInfo.endCursor) break;
       after = conn.pageInfo.endCursor;
     }
     return out;

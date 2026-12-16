@@ -113,6 +113,7 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 #account-pick { margin-bottom: 12px; }
 .bill-rows tr.sub-head th { padding-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
 
+.bill-rows tr.not-counted td.num, .bill-rows tr.not-counted th { color: var(--muted); }
 /* Bills header bar (EMT's period-nav): sticks to the top while the days scroll */
 .bills-head { position: sticky; top: var(--top-h, 0px); z-index: 20; background: var(--surface); border: 1px solid var(--border);
   border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 8px 12px; margin: 0 0 12px; }

@@ -11,6 +11,19 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.6] — 2026-12-16
+
+- **Your Octopus credits are on the bill.** Weekend Happy Hours, referrals, goodwill and the like are
+  listed under the bill they were credited on, with the bill after them. The total at the top and the
+  comparisons stay before credits. Corrections a statement lists are shown and not counted.
+  A Weekend Happy Hour shows the hour it was for, where Octopus says.
+- **The Octopoints you hold**, and what they are worth, on the current bill; and the Saving Sessions and
+  Power Ups you joined, with the points they earned, on each.
+- **The page now connects to a third address**, Octopus's own app service (`api.backend.octopus.energy`), and
+  only for Octopus accounts: it is the only place that says which events you joined. It is sent the
+  short-lived token, never your key. If it does not answer, your bill is unchanged.
+- All of it is read when the page opens and never stored on your device. Octopus accounts only for now.
+
 ## [2026.12.5] — 2026-12-16
 
 - **Your account number is blurred in the top bar**, so a screenshot does not give it away. Click it to
@@ -181,7 +194,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.5...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.6...dev
+[2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6
 [2026.12.5]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.5
 [2026.12.4]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.4
 [2026.12.3]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.3

@@ -1795,3 +1795,178 @@ describe('an account number in the header', () => {
     expect(all(b)).not.toContain('A-1234DEF5');
   });
 });
+
+import { parseCredit, parseStatement, parsePoints, creditsFor, chargedDay } from '../src/credits.js';
+import { creditRows, creditNotes } from '../src/bills.js';
+
+describe('credits on the bill (design \u00a75.6)', () => {
+  // a bill of 3 Oct \u2013 2 Nov; its statement is issued on the 8th and its own days run to then
+  const st = (id, from, to) => ({ id, issued: to, from, to, chargedFrom: null, chargedTo: null });
+  const statements = [st('s1', '2026-09-08', '2026-10-08'), st('s2', '2026-10-08', '2026-11-08')];
+  const c = (id, posted, pence, o = {}) => ({ id, posted, made: posted, title: 'Weekend Happy Hour', reason: null, reversed: false, pence, statement: null, ...o });
+  const oct = (credits, sts = statements, today = '2026-12-16', on) => creditsFor({ credits, statements: sts }, '2026-10-03', '2026-11-03', today, on);
+
+  it('places a credit on the statement it names, whatever its dates say', () => {
+    const got = oct([c('a', '2026-09-20', 100, { statement: 's2' })]);
+    expect(got.pence).toBe(100);
+    expect(got.groups[0].heading).toBe('Credits on your statement of 8 Nov');
+  });
+
+  it('else on the first statement issued from the day it was made, not the day it was posted', () => {
+    const backDated = c('a', '2026-10-04', 100, { made: '2026-10-09' }), before = c('b', '2026-10-04', 200, { made: '2026-10-08' });
+    expect(oct([backDated, before]).pence).toBe(100);        // b was made on the 8 Oct statement's day
+  });
+
+  it('puts a statement on the bill it charges for, though it ends in the next', () => {
+    expect(chargedDay(statements[1])).toBe('2026-10-25');
+    expect(chargedDay({ ...statements[1], chargedFrom: '2026-10-03', chargedTo: '2026-11-02' })).toBe('2026-10-19');
+    const nov = creditsFor({ credits: [c('a', '2026-10-20', 100)], statements }, '2026-11-03', '2026-12-03', '2026-12-16');
+    expect(nov.groups).toEqual([]);
+  });
+
+  it('holds one not on a statement yet in the period holding today', () => {
+    const late = [c('a', '2026-11-20', 100)];
+    expect(oct(late).groups).toEqual([]);
+    const now = creditsFor({ credits: late, statements }, '2026-12-03', '2027-01-03', '2026-12-16');
+    expect(now.groups[0].heading).toBe('Credits not on a statement yet');
+  });
+
+  it('places by posted date, and says so, with no statement read', () => {
+    const got = oct([c('a', '2026-10-20', 100), c('b', '2026-11-20', 100)], []);
+    expect(got.pence).toBe(100);
+    expect(got.groups[0].heading).toContain('statements not read');
+  });
+
+  it('lists corrections and does not count them', () => {
+    const got = oct([c('a', '2026-10-20', 100), c('b', '2026-10-21', -300), c('d', '2026-10-22', 50, { reversed: true }),
+      c('e', '2026-10-23', 70, { reason: 'REVERSED_ACCOUNT_CHARGE' }), c('f', '2026-10-24', 0)]);
+    expect(got.pence).toBe(100);
+    expect(got.groups[0].corrections.map((x) => x.id)).toEqual(['b', 'd', 'e']);
+  });
+
+  it('leaves out an account that did not supply the electricity then', () => {
+    expect(oct([c('a', '2026-10-20', 100)], statements, '2026-12-16', (k) => k < '2026-10-20').groups).toEqual([]);
+  });
+
+  it('reads Kraken\u2019s answers, masking another customer\u2019s account number', () => {
+    const node = { __typename: 'Credit', id: '1', postedDate: '2026-10-04', createdAt: '2026-10-07T23:30:00+00:00', title: 'Credit for referring A-1234DEF5',
+      reasonCode: 'OTHER', isReversed: false, billingDocumentIdentifier: 7, amounts: { grossDetails: { amountAsMinorUnits: 5000 } } };
+    const got = parseCredit(node);
+    expect(got).toMatchObject({ made: '2026-10-08', pence: 5000, statement: '7', title: 'Credit for referring A-\u2026' });   // 00:30 BST on the 8th
+    expect(parseCredit({ ...node, __typename: 'Charge' })).toBe(null);
+    expect(parseCredit({ ...node, amounts: null })).toBe(null);
+    expect(parseStatement({ id: '7', billType: 'INVOICE', issuedDate: '2026-10-08' })).toBe(null);
+    expect(parsePoints(null)).toBe(null);
+    expect(parsePoints({ loyaltyPoints: 800, totalMonetaryAmountDetails: { amountAsMinorUnits: 100 } })).toEqual({ points: 800, pence: 100 });
+  });
+
+  it('prints them off the bill, and says what a gas account\u2019s credits are for', () => {
+    const cr = { ...oct([c('a', '2026-10-20', 150), c('b', '2026-10-21', -300)]), points: { points: 800, pence: 100 }, gas: true, failed: false };
+    const rows = creditRows(cr, 5000);
+    expect(rows.map((r) => r.head || `${r.text} ${r.mid} ${r.value}`)).toEqual([
+      'Credits on your statement of 8 Nov', 'Weekend Happy Hour credited 20 Oct \u2212\u00a31.50', 'Corrections, not counted', 'Weekend Happy Hour credited 21 Oct \u00a33.00',
+      'Credits  \u2212\u00a31.50', 'Electricity bill after credits  \u00a348.50', 'Octoplus', 'Octopoints held now 800 worth \u00a31.00']);
+    expect(creditNotes(cr).some((n) => n.text.includes('gas included'))).toBe(true);
+    expect(creditRows({ groups: [], pence: 0, points: null }, 5000)).toEqual([]);
+  });
+});
+
+describe('loading the credits', () => {
+  const importOf = (agreements, src) => ({ mpan: '2600000000001', agreements, from: '2026-01-01', src });
+  const client = (over = {}) => ({ asked: 0, async credits() { this.asked++; return [{ id: '1', posted: '2026-12-10', made: '2026-12-10', title: 'x', reason: null, reversed: false, pence: 100, statement: null }]; },
+    async statements() { this.asked++; return []; }, async pointsBalance() { this.asked++; return { points: 800, pence: 100 }; },
+    async joinedEvents() { this.asked++; return []; }, ...over });
+  const info = (supplier, c, gas = null) => ({ number: 'A-0000ABC7', supplier, import: importOf([{ validFrom: '2026-01-01T00:00:00+00:00', validTo: null, src: 0 }], 0), export: null, gas,
+    sources: [{ supplier, number: 'A-0000ABC7', client: c }] });
+
+  it('asks Octopus, and never EDF', async () => {
+    const o = client(), e = client();
+    const oct = new AccountData(o, info('octopus', o)), edf = new AccountData(e, info('edf', e));
+    await oct.loadCredits('2026-10-01'); await edf.loadCredits('2026-10-01');
+    expect([o.asked, e.asked]).toEqual([4, 0]);
+    expect(oct.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 100, points: { points: 800 }, failed: false });
+    expect(edf.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 0, points: null });
+    expect(oct.creditsIn('2026-11-01', '2026-12-01', '2026-12-16').points).toBe(null);   // held now, so not last month's
+  });
+
+  it('a refusal stops nothing: what was read stays, and the card says so', async () => {
+    const o = client();
+    const d = new AccountData(o, info('octopus', o));
+    await d.loadCredits('2026-10-01');
+    o.credits = async () => { throw new Error('no'); };
+    o.pointsBalance = async () => { throw new Error('not in Octoplus'); };
+    await d.loadCredits('2026-10-01');
+    const got = d.creditsIn('2026-12-01', '2027-01-01', '2026-12-16');
+    expect(got).toMatchObject({ pence: 100, failed: true });
+    expect(creditNotes(got)[0].cls).toBe('warn');
+  });
+});
+
+import { parseEvent, matchHappyHours, eventsFor, eventTime } from '../src/credits.js';
+import { Kraken as KrakenClient } from '../src/kraken.js';
+
+describe('Octoplus events (design \u00a75.6)', () => {
+  const ev = (id, start, pence, o = {}) => parseEvent({ eventId: id, eventType: 'WEEKEND_HAPPY_HOUR', startAt: start,
+    endAt: new Date(Date.parse(start) + 3600000).toISOString(), rewardGivenInPence: pence, rewardGivenInOctoPoints: null, energyUsedInKwh: 12, ...o });
+  const credit = (id, made, pence) => ({ id, posted: made.slice(0, 10), made: made.slice(0, 10), madeAt: Date.parse(made), title: 'Weekend Happy Hour',
+    reason: 'WEEKEND_HAPPY_HOUR', reversed: false, pence, statement: null });
+  const ids = (m) => Object.fromEntries([...m].map(([c, e]) => [c, e.id]));
+
+  it('pairs each credit, oldest first, with the oldest unpaid event of the same reward', () => {
+    const events = [ev(2, '2026-11-22T10:00:00Z', 60), ev(1, '2026-11-01T11:00:00Z', 60), ev(3, '2026-11-08T11:00:00Z', 55)];
+    expect(ids(matchHappyHours([credit('b', '2026-12-01T09:00:00Z', 60), credit('a', '2026-11-10T09:00:00Z', 60), credit('c', '2026-11-20T09:00:00Z', 55)], events)))
+      .toEqual({ a: 1, b: 2, c: 3 });
+  });
+
+  it('never an event after the credit, of another reward, or too old to be the one: no guess', () => {
+    const c = [credit('a', '2026-11-10T09:00:00Z', 60)];
+    expect(matchHappyHours(c, [ev(1, '2026-11-15T11:00:00Z', 60)]).size).toBe(0);
+    expect(matchHappyHours(c, [ev(1, '2026-11-01T11:00:00Z', 61)]).size).toBe(0);
+    // paid by a credit from before the months loaded: taking it would shift every later pair
+    expect(ids(matchHappyHours(c, [ev(1, '2026-08-01T11:00:00Z', 60), ev(2, '2026-11-01T11:00:00Z', 60)]))).toEqual({ a: 2 });
+    expect(matchHappyHours(c, null).size).toBe(0);
+  });
+
+  it('reads UK time, and a time without an offset as UTC', () => {
+    expect(eventTime(ev(1, '2026-11-01T11:00:00Z', 60))).toBe('Sun 1 Nov, 11:00\u201312:00');
+    expect(eventTime(ev(1, '2026-07-05T12:00:00+01:00', 60))).toBe('Sun 5 Jul, 12:00\u201313:00');
+    expect(parseEvent({ eventId: 1, eventType: 'TURN_UP', startAt: '2026-07-05T11:00:00' }).start).toBe(Date.parse('2026-07-05T11:00:00Z'));
+    expect(parseEvent({ eventId: 1, eventType: 'TURN_UP', startAt: null })).toBe(null);
+  });
+
+  it('counts Saving Sessions and their points by the day they were held', () => {
+    const s = (id, start, points) => ev(id, start, null, { eventType: 'TURN_DOWN', rewardGivenInOctoPoints: points });
+    const got = eventsFor([s(1, '2026-12-02T17:00:00Z', 200), s(2, '2026-12-04T17:00:00Z', 300), s(3, '2026-12-10T17:00:00Z', null), ev(4, '2026-12-06T11:00:00Z', 60)], '2026-12-03', '2027-01-03');
+    expect(got).toEqual([{ label: 'Saving Sessions', joined: 2, points: 300, due: 1 }]);
+    const rows = creditRows({ groups: [], pence: 0, events: got, points: null }, 0);
+    expect(rows.map((r) => r.head || `${r.text} | ${r.mid} | ${r.value}`)).toEqual(['Octoplus', 'Saving Sessions | 2 joined | 300 points, 1 to come']);
+  });
+
+  it('shows the hour on the bill where it is known, and says so where it is not', async () => {
+    const c = credit('a', '2026-11-10T09:00:00Z', 60);
+    const client = { credits: async () => [c], statements: async () => [], pointsBalance: async () => null, joinedEvents: async () => [ev(1, '2026-11-01T11:00:00Z', 60)] };
+    const d = new AccountData(client, { number: 'A-0000ABC7', supplier: 'octopus', export: null, gas: null, import: { mpan: '2600000000001', from: null, agreements: [] } });
+    await d.loadCredits('2026-09-01');
+    const of = () => d.creditsIn('2026-11-03', '2026-12-03', '2026-12-16');
+    expect(creditRows(of(), 5000)[1]).toMatchObject({ mid: 'Sun 1 Nov, 11:00\u201312:00 \u00b7 12.0 kWh', value: '\u2212\u00a30.60' });
+    expect(of().eventsMissing).toBe(false);
+    const none = new AccountData({ ...client, joinedEvents: async () => { throw new Error('gone'); } }, d.info);
+    await none.loadCredits('2026-09-01');
+    const got = none.creditsIn('2026-11-03', '2026-12-03', '2026-12-16');
+    expect(got).toMatchObject({ pence: 60, failed: false, eventsMissing: true });      // the bill is as it was
+    expect(creditRows(got, 5000)[1].mid).toBe('credited 10 Nov');
+  });
+
+  it('asks Octopus\u2019s app API with the token alone, and EDF\u2019s customers never reach it', async () => {
+    const real = globalThis.fetch, asked = [];
+    globalThis.fetch = async (url, o) => { asked.push({ url, auth: o.headers.Authorization }); return new Response(JSON.stringify({ data: { savingSessions: { account: { joinedEvents: [] } } } })); };
+    try {
+      for (const id of ['octopus', 'edf']) {
+        const k = new KrakenClient(id);
+        k.token = 'the-token'; k.tokenExp = Date.now() / 1000 + 3600;
+        expect(await k.joinedEvents('A-0000ABC7')).toEqual(id === 'octopus' ? [] : null);
+      }
+    } finally { globalThis.fetch = real; }
+    expect(asked).toEqual([{ url: 'https://api.backend.octopus.energy/v1/graphql/', auth: 'the-token' }]);
+  });
+});

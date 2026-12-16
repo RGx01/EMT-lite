@@ -128,7 +128,8 @@ and REST as Kraken, with an Amazon certificate for `api.oegb-kraken.energy`; and
 
 So the key goes from the user's browser to Octopus at `api.oegb-kraken.energy` and nowhere else.
 **Since EDF (docs/suppliers-design.md, Dec 2026):** to the supplier the user chose — Octopus, or EDF at
-`api.edfgb-kraken.energy`, where an email and password may stand in for the key — and nowhere else. EMT-Lite's host
+`api.edfgb-kraken.energy`, where an email and password may stand in for the key — and nowhere else. The token an Octopus key is
+swapped for also goes to Octopus's app API, `api.backend.octopus.energy`, for the Octoplus events (16 Dec 2026, §5.6). EMT-Lite's host
 never sees it, never logs it, and has nothing to leak. That is what the page tells the user, in one
 line beside the key field, and the open source code lets them check it.
 
@@ -159,10 +160,10 @@ commit that was tested here, and Cloudflare needs no access to the repository. T
 
 1. **Content-Security-Policy**, as a response header:
    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://my.home-assistant.io;
-   connect-src https://api.oegb-kraken.energy https://api.edfgb-kraken.energy; font-src 'self'; frame-ancestors 'none';
+   connect-src https://api.oegb-kraken.energy https://api.edfgb-kraken.energy https://api.backend.octopus.energy; font-src 'self'; frame-ancestors 'none';
    base-uri 'none'; form-action 'none'`.
    `connect-src` is the key line: even code injected into the page could not send the key anywhere
-   but the suppliers (Octopus, EDF). `img-src` also allows `my.home-assistant.io`, for Home Assistant's official
+   but the suppliers (Octopus, with its app API, §5.6; EDF). `img-src` also allows `my.home-assistant.io`, for Home Assistant's official
    *Add app repository to My* badge on the EMT advert, linked as EMT's README links it: the
    visitor's browser fetches that image (no referrer), and an image request cannot carry the key.
 2. **No third-party code at runtime.** No analytics, no CDN. EMT loads Chart.js and
@@ -358,6 +359,39 @@ The day chart's rate for each half-hour is what Octopus charged:
   payment is within half a penny of one rate × its kWh, the day is drawn at that one rate.
 - Rejected: published rates for every account. They miss Intelligent's dispatch off-peak
   half-hours, which only Octopus's labels carry.
+
+### 5.6 Credits and Octopoints
+
+Built 16 Dec 2026 (`src/credits.js`), from EMT's own (its `account_credits.py` and account credits design,
+which checked the rules against real statements). Read from the Kraken API the page already uses, with
+the same sign-in: no new host.
+
+- **On the bill card**, under the total: each credit by name, the day it was posted and its amount, under
+  the statement it was issued on; their total; the bill after them. The headline and the comparisons stay
+  before credits.
+- **Which bill:** a credit names its statement, else it is on the first one issued on or after the day it
+  was made. The statement belongs to the bill holding a fortnight before its last day, as its own days run
+  a few days into the next bill. One not on a statement yet is in the period holding today.
+- **Corrections** (a reversed or negative credit, a re-billed charge) are listed and not counted.
+- **A credit is the whole account's.** Where that account has gas too, the card says so: this bill is the
+  electricity only. After a switch of supplier, only the days the account supplied the electricity count.
+- **Octopoints held now**, and their worth, on the period holding today.
+- **Private:** kept on the page only, never in the device cache. Octopus's free-text note on a credit is not
+  asked for, and an account number in a title is masked (a referral names another customer's).
+- **Four small questions a visit** (more pages for a long history), beside the months; a failure never
+  stops the bills.
+- **Octopus only.** EDF's schema has the same fields, but no EDF account's answer has been seen, so
+  `credits` is off for it in `src/suppliers.js`.
+- **The Octoplus events joined** (the user, 16 Dec 2026: a Weekend Happy Hour showed the day it was credited,
+  not the day it was). A credit does not say which hour it pays, so it is paired, as EMT does, with the oldest
+  joined event of the same reward not yet paid; within 45 days, as the page holds only some of the credits.
+  Unpaired, it shows "credited" and the day: never a guess. Saving Sessions and Power Ups are listed with their
+  Octopoints, by the day they were held.
+- **Where they come from:** `savingSessions.account.joinedEvents` on Octopus's app API,
+  `api.backend.octopus.energy`: undocumented, and a third host in the CSP. The risks taken: it can change, or
+  stop answering web pages, without notice, and the token (about an hour; never the key) goes to a second
+  Octopus address. So: only that one query goes there, only for an Octopus sign-in, tried again once at most; if
+  it fails the bill is unmoved and the credited day shows. The weekly schema check validates it too.
 
 ### 5.4 Rate limits
 
