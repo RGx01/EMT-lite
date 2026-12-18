@@ -355,8 +355,13 @@ The day chart's rate for each half-hour is what Octopus charged:
   carries off-peak (a dispatch), else off-peak inside IOG's 23:30–05:30 window, else peak; the
   rate is that side's own rate for the band that day, or the other side's. (Carrying the rate on
   left a house at the dispatch's off-peak rate until 23:30, found on a real account 25 Nov 2026.)
-- **Export rate:** payment ÷ kWh, no VAT. Octopus rounds each half-hour's amount, so when every
-  payment is within half a penny of one rate × its kWh, the day is drawn at that one rate.
+- **Export rate:** a fixed export (its agreement's tariff a `StandardTariff` with a `unitRate`, not Agile) is
+  priced at that rate, kWh × rate, as EMT prices export: its half-hours, the bill's export credit, the day
+  headers and the rate line (`fixedExportRate`, `priceFixedExport` in `src/data.js`). Octopus's half-hourly
+  amounts fall short of it, by more on a day of small exports: a fixed 12p was drawn as 10.83p to 11.9p a
+  day (#85, 17 Dec 2026). The cache keeps Octopus's answer; the rate is applied when the half-hours are read.
+  Otherwise payment ÷ kWh, no VAT; when every payment is within half a penny of one rate × its kWh, the day is
+  drawn at that one rate.
 - Rejected: published rates for every account. They miss Intelligent's dispatch off-peak
   half-hours, which only Octopus's labels carry.
 

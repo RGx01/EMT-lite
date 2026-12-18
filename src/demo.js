@@ -33,7 +33,8 @@ export function demoAccountInfo(today = todayKey()) {
   const { y, m } = parseKey(today);
   const from = addMonths(y, m, 1, -14);
   const ag = (isExport) => [{ validFrom: `${from}T00:00:00+00:00`, validTo: null,
-    tariff: { productCode: isExport ? 'DEMO-EXPORT' : 'DEMO-INTELLIGENT', tariffCode: 'DEMO', isExport, displayName: 'Demo' } }];
+    tariff: { productCode: isExport ? 'DEMO-EXPORT' : 'DEMO-INTELLIGENT', tariffCode: 'DEMO', isExport, displayName: 'Demo',
+      ...(isExport ? { unitRate: EXPORT_P } : {}) } }];
   return {
     number: DEMO_NUMBER,
     import: { mpan: '2600000000001', agreements: ag(false), from },
