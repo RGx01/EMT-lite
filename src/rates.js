@@ -146,7 +146,8 @@ export function exportRateLine(day, slots) {
     const iv = day?.get(s);
     if (iv && iv.costExc != null && iv.kwh > MIN_KWH) raw.set(s, Math.abs(iv.costExc) / iv.kwh);
   }
-  // Octopus rounds each half-hour's AMOUNT, so a flat rate looks uneven on small exports. If every
+  // A fixed export arrives here already priced at its rate (data.js priceFixedExport), so is flat.
+  // Otherwise Octopus rounds each half-hour's AMOUNT, so a flat rate looks uneven on small exports. If every
   // half-hour's payment is within half a penny of one rate × its kWh, the day is that rate.
   let kwh = 0, pay = 0;
   for (const s of raw.keys()) { const iv = day.get(s); kwh += iv.kwh; pay += Math.abs(iv.costExc); }

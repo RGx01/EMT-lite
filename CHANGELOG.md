@@ -11,6 +11,12 @@ can be explained.
 
 ## [Unreleased]
 
+- **A fixed export rate is paid at that rate.** Octopus's half-hourly export amounts come to a little less
+  than your rate, and less still on a day of small exports, so a fixed 12p showed as 10.83p one day and
+  11.9p the next, and the export credit was short by as much. A fixed export is now priced at the rate on
+  your account, kWh × rate, as EMT does; the bill's export credit may rise. A rate that varies (Agile
+  Outgoing) is as before. ([#85](https://github.com/RGx01/EMT-lite/issues/85))
+
 ## [2026.12.7] — 2026-12-16
 
 - **The total at the top of the bill, and in the bar that stays as you scroll, is now after credits**, so
