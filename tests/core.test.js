@@ -1992,3 +1992,38 @@ describe('Octoplus events (design \u00a75.6)', () => {
     expect(asked).toEqual([{ url: 'https://api.backend.octopus.energy/v1/graphql/', auth: 'the-token' }]);
   });
 });
+
+import { fixedExportRate, priceFixedExport } from '../src/data.js';
+
+describe('a fixed export rate (#85)', () => {
+  const ag = (from, to, tariff) => ({ validFrom: from, validTo: to, tariff });
+  const fixed = { productCode: 'OUTGOING-FIX-12M-19-05-13', tariffCode: 'E-1R-OUTGOING-FIX-12M-19-05-13-C', isExport: true, unitRate: 12 };
+  const at = (k) => Date.parse(`${k}T12:00:00Z`);
+
+  it('is the agreement\u2019s own rate, and none where it varies or is not given', () => {
+    const rate = fixedExportRate([ag('2026-01-01T00:00:00Z', '2026-07-01T00:00:00Z', fixed),
+      ag('2026-07-01T00:00:00Z', '2026-10-01T00:00:00Z', { productCode: 'AGILE-OUTGOING-19-05-13', tariffCode: 'X', unitRate: 15 }),
+      ag('2026-10-01T00:00:00Z', null, { productCode: 'OUTGOING-VAR', tariffCode: 'Y' })]);
+    expect([rate(at('2026-03-01')), rate(at('2026-08-01')), rate(at('2026-11-01')), rate(at('2025-11-01'))]).toEqual([12, null, null, null]);
+  });
+
+  it('prices each half-hour at it, so a day of small exports is 12p, not what Octopus\u2019s pennies come to', () => {
+    // Octopus's amounts as the issue saw them: each a little short of 12p a kWh
+    const day = [0.07, 0.4, 1.2, 0.13].map((kwh, i) => ({ start: at('2026-03-01') + i * 1800000, kwh, costExc: Math.floor(kwh * 12) }));
+    const was = day.reduce((t, iv) => t + iv.costExc, 0) / day.reduce((t, iv) => t + iv.kwh, 0);
+    expect(was).toBeLessThan(11.5);
+    const priced = priceFixedExport(day, fixedExportRate([ag('2026-01-01T00:00:00Z', null, fixed)]));
+    expect(priced.map((iv) => iv.costExc)).toEqual([0.84, 4.8, 14.4, 1.56].map((x) => expect.closeTo(x, 9)));
+    expect(day[0].costExc).toBe(0);                    // what was cached is left as Octopus gave it
+    const line = exportRateLine(new Map(priced.map((iv, i) => [i, iv])), [0, 1, 2, 3]);
+    expect([...line.values()].map((r) => +r.toFixed(9))).toEqual([12, 12, 12, 12]);
+    const s = summarise({ start: '2026-03-01', end: '2026-03-02' }, new Map(), { from: null, last: null },
+      byDay(priced), { from: '2026-01-01', last: priced.at(-1).start });
+    expect(s.bill.exportCredit).toBe(22);              // 1.8 kWh \u00d7 12p, rounded once (Octopus's pennies: 20)
+  });
+
+  it('fills a half-hour Octopus has the kWh for and no amount yet', () => {
+    const priced = priceFixedExport([{ start: at('2026-03-01'), kwh: 0.5, costExc: null }], () => 12);
+    expect(priced[0].costExc).toBe(6);
+  });
+});

@@ -41,6 +41,29 @@ export function agileOn(agreements) {
   return (ms) => isAgile(agreementAt(agreements, ms)?.tariff);
 }
 
+/**
+ * The rate a fixed export pays at an instant, p/kWh, from its agreement's single-rate tariff; null
+ * where it varies (Agile Outgoing) or is not given. Octopus's half-hourly export amounts fall short of
+ * kWh × that rate, by more on a day of small exports (#85, Dec 2026: a fixed 12p drawn as 10.83p to
+ * 11.9p), so a fixed export is priced as EMT prices it: kWh × the rate. Pure.
+ */
+export function fixedExportRate(agreements) {
+  return (ms) => {
+    const t = agreementAt(agreements, ms)?.tariff;
+    const r = Number(t?.unitRate);
+    return t && t.unitRate != null && !isAgile(t) && Number.isFinite(r) && r > 0 ? r : null;
+  };
+}
+
+/** Export half-hours with a fixed rate's own payment, kWh × rate, where one applies; the rest as
+ *  Octopus gave them. Copies: what is cached stays Octopus's answer. Pure. */
+export function priceFixedExport(ivs, rateAt) {
+  return ivs.map((iv) => {
+    const r = rateAt(iv.start);
+    return r == null ? iv : { ...iv, costExc: iv.kwh * r };
+  });
+}
+
 function meterOf(mp) {
   const ags = (mp.agreements || []).slice().sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)));
   return { mpan: mp.mpan, agreements: ags, from: dateKey(ags[0]?.validFrom) };
@@ -310,7 +333,7 @@ export class AccountData {
 
   _rebuild() {
     this.impDays = byDay(this.imp);
-    this.expDays = this.info.export ? byDay(this.exp) : null;
+    this.expDays = this.info.export ? byDay(priceFixedExport(this.exp, fixedExportRate(this.info.export.agreements))) : null;
     const lastOf = (ivs) => ivs.reduce((mx, iv) => Math.max(mx, iv.start), -Infinity);
     const li = lastOf(this.imp), le = lastOf(this.exp);
     this.impCover = { from: this.info.import?.from || null, last: Number.isFinite(li) ? li : null };

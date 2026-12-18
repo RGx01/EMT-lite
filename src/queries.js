@@ -11,7 +11,8 @@ export const TOKEN_MUTATION =
 export const ACCOUNT_NUMBERS = 'query { viewer { accounts { number } } }';
 
 const TARIFF_TYPES = ['StandardTariff', 'DayNightTariff', 'ThreeRateTariff', 'FourRateEvTariff', 'HalfHourlyTariff', 'PrepayTariff'];
-const tariff = (t) => `... on ${t} { productCode tariffCode isExport displayName standingCharge preVatStandingCharge }`;
+// a single-rate tariff also gives its rate: a fixed export is priced at it (data.js fixedExportRate)
+const tariff = (t) => `... on ${t} { productCode tariffCode isExport displayName standingCharge preVatStandingCharge${t === 'StandardTariff' ? ' unitRate' : ''} }`;
 
 export const ACCOUNT_INFO =
       `query acc($n: String!) { account(accountNumber: $n) { accountType
