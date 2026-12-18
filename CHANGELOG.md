@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.8] — 2026-12-18
+
 - **A fixed export rate is paid at that rate.** Octopus's half-hourly export amounts come to a little less
   than your rate, and less still on a day of small exports, so a fixed 12p showed as 10.83p one day and
   11.9p the next, and the export credit was short by as much. A fixed export is now priced at the rate on
@@ -207,7 +209,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.7...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.8...dev
+[2026.12.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.8
 [2026.12.7]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.7
 [2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6
 [2026.12.5]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.5
