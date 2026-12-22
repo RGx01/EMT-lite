@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.9] — 2026-12-22
+
 - **Fixed: export before a price change was credited at the price after it.** Since 2026.12.8 a single-rate
   export was priced at the rate on your agreement, which on a variable tariff is today's. Outgoing Octopus fell
   from 15p to 12p on 1 March 2026, so earlier export showed at 12p and the credit on those bills was too low.
@@ -221,7 +223,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.8...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.9...dev
+[2026.12.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.9
 [2026.12.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.8
 [2026.12.7]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.7
 [2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6
