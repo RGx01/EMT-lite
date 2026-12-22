@@ -2202,6 +2202,24 @@ describe('the rate where nothing was used (#85)', () => {
     const nights = rateImport(days(keys, (u) => u < 1 || u >= 15), [e7], () => e7List);
     expect(clockRates(nights, [e7], () => e7List)(at('2026-10-27', 12))).toBeNull();
   });
+  it('IOG-SMB: evenings a car often charged are not off-peak hours on a day with no readings yet', () => {
+    const iog = ag({ __typename: 'FourRateEvTariff', productCode: 'IOG-SMB-VAR-26-11-04', tariffCode: 'E-1R-IOG-SMB-VAR-26-11-04-C',
+      preVatDayRate: 29, preVatNightRate: 5, preVatEvDevicePeakRate: 29, preVatEvDeviceOffPeakRate: 5 });
+    const list = [29, 5, 29, 5].map((exc) => ({ from: 0, to: Infinity, exc }));
+    const past = Array.from({ length: 10 }, (_, i) => `2026-12-${String(12 + i)}`);
+    // dispatched 21:30-22:30 and 05:30 on 8 days of 10
+    const ivs = past.flatMap((k, d) => Array.from({ length: 48 }, (_, s) => {
+      const off = s >= 47 || s <= 10 || (d < 8 && [43, 44, 11].includes(s));
+      return { start: midnight(k) + s * H, kwh: 0.2, costExc: 0.2 * (off ? 5 : 29), offPeak: off };
+    }));
+    const rate = clockRates(rateImport(ivs, [iog], () => list), [iog], () => list);
+    const today = Array.from({ length: 48 }, (_, s) => rate(at('2026-12-22', s / 2)));
+    expect(today).toEqual(Array.from({ length: 48 }, (_, s) => (s >= 47 || s <= 10 ? 5 : 29)));
+  });
+  it('a half-hour off-peak on some days and not others is not the tariff\u2019s off-peak hours', () => {
+    const mixed = days(keys, () => false).map((iv, i) => ((iv.start % 86400000) / H === 40 && i < 192 ? { ...iv, costExc: 0.2 * 11, offPeak: true } : iv));
+    expect(clockRates(rateImport(mixed, [e7], () => e7List), [e7], () => e7List)(at('2026-10-27', 20))).toBe(28);
+  });
   it('a tariff published with its hours: a variable one\u2019s price, a fixed one\u2019s agreed rate', () => {
     const go = (value) => ag({ __typename: 'HalfHourlyTariff', productCode: 'GO', tariffCode: 'GO', unitRates: value.map((preVatValue) => ({ preVatValue })) });
     const t = (h) => at('2026-12-10', h);
