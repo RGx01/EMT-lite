@@ -240,7 +240,7 @@ function el(tag, cls, text) {
 }
 
 export class BillsView {
-  constructor(root, data, { onBillingDay }) {
+  constructor(root, data, { onBillingDay, exportBtn = null }) {
     this.root = root;
     this.data = data;
     this.vat = vatFor(data.info.vat);   // dayKey → VAT rate: the calendar, or a business account's rate
@@ -253,6 +253,7 @@ export class BillsView {
       agileExport: agileOn(data.info.export?.agreements),
     };
     this.onBillingDay = onBillingDay;
+    this.exportBtn = exportBtn;  // Export data (CSV), the page's one button: main.js shows it
     this.mode = data.info.billing ? 'bill' : 'month';
     this.sel = null;
     this.prompt = null;          // the billing-day form, while open: { value, focus }
@@ -336,7 +337,9 @@ export class BillsView {
       dataBtn.classList.toggle('active', this.showData);
       for (const box of this.root.querySelectorAll('.day')) this.toggleTable(box, this.showData);
     });
-    row.append(dataBtn);
+    const tools = el('div', 'bills-tools');
+    tools.append(dataBtn, ...(this.exportBtn ? [this.exportBtn] : []));
+    row.append(tools);
 
     // The bill strip: once the bill has scrolled away, one line in the header with Show Bill
     const strip = el('div', 'bill-strip');

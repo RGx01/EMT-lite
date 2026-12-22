@@ -19,6 +19,8 @@ can be explained.
   rate before it, so an off-peak rate ran on into the day. It now follows your tariff's hours: the published ones
   (Go, Cosy, Flux), or for Economy 7, whose hours are not published, those your own half-hours show. No bill
   figure changes.
+- **Export data (CSV)** is in the bar that stays on screen as you scroll, next to Show Data on the bills. It appears
+  once everything has loaded.
 
 ## [2026.12.9] — 2026-12-22
 
