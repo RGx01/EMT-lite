@@ -8,7 +8,7 @@ import {
 import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
-import { rateLine, rateOf, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
+import { rateLine, tableRates, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
@@ -429,14 +429,16 @@ export class BillsView {
       return [k2, c * v];
     };
     const f = (x, dp) => (x == null ? '—' : x.toFixed(dp));
+    const rates = tableRates(k, day, eday, slots, { known: this.data.publishedFor(k), knownExp: eday ? this.data.publishedFor(k, 'export') : null,
+      offWindow: offWindowOf(this.data.tariffOn(k)), vat: this.vat });
     for (const s of slots) {
       const iv = day?.get(s), ev = eday?.get(s);
       const cost = iv?.costExc != null ? iv.costExc * v : null;
-      const cells = [fmtSlot(s), iv ? iv.kwh : null, cost != null && iv.kwh > 0.0005 ? rateOf(iv) * v : null, cost != null ? cost / 100 : null];
+      const cells = [fmtSlot(s), iv ? iv.kwh : null, rates.imp.get(s), cost != null ? cost / 100 : null];
       if (split) { const [hk, hc] = side(iv, 'home'), [ek, ec] = side(iv, 'ev'); cells.push(hk, hc != null ? hc / 100 : null, ek, ec != null ? ec / 100 : null); }
       if (eday) {
         const pay = ev?.costExc != null ? Math.abs(ev.costExc) : null;
-        cells.push(ev ? ev.kwh : null, pay != null && ev.kwh > 0.0005 ? rateOf(ev) : null, pay != null ? pay / 100 : null);
+        cells.push(ev ? ev.kwh : null, rates.exp.get(s), pay != null ? pay / 100 : null);
       }
       const tr = el('tr');
       cells.forEach((c, i) => {

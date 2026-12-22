@@ -3,7 +3,7 @@
 
 import { recoverCosts } from './kraken.js';
 import { supplierOf } from './suppliers.js';
-import { isAgile, priceKinds, priceExport, rateImport } from './prices.js';
+import { isAgile, priceKinds, priceExport, rateImport, clockRates } from './prices.js';
 import { creditsFor, eventsFor, matchHappyHours, HAPPY_HOUR } from './credits.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
@@ -316,6 +316,7 @@ export class AccountData {
     this.impRated = rateImport(this.imp, this.info.import?.agreements, listed, (ms) => this.published.get(ms) ?? null);
     this.expPriced = this.info.export
       ? priceExport(this.exp, this.info.export.agreements, listed, (ms) => this.publishedExp.get(ms) ?? null) : [];
+    this.impRateAt = clockRates(this.impRated, this.info.import?.agreements, listed, (ms) => this.published.get(ms) ?? null);
     this.impDays = byDay(this.impRated);
     this.expDays = this.info.export ? byDay(this.expPriced) : null;
     const lastOf = (ivs) => ivs.reduce((mx, iv) => Math.max(mx, iv.start), -Infinity);
@@ -404,14 +405,16 @@ export class AccountData {
     if (asks.size) this._rebuild();
   }
 
-  /** Agile's published rates for one day as Map<slot, p exc VAT>, or null. */
+  /** The rates known for one day whether or not anything was used, as Map<slot, p exc VAT>, or null:
+   *  import's from clockRates, Agile Outgoing's as published. A half-hour the supplier labelled off-peak
+   *  or peak is left to its label, except on Agile. */
   publishedFor(dayKey, kind = 'import') {
-    const published = kind === 'export' ? this.publishedExp : this.published;
-    if (!published.size) return null;
+    if (kind === 'export' && !this.publishedExp.size) return null;
+    const labelled = (t) => kind === 'import' && !isAgile(this.tariffOn(dayKey)) && typeof this.impDays?.get(dayKey)?.get(slotOf(t))?.offPeak === 'boolean';
     const out = new Map();
     const end = midnight(addDays(dayKey, 1));
     for (let t = midnight(dayKey); t < end; t += HALF_HOUR) {
-      const r = published.get(t);
+      const r = kind === 'export' ? this.publishedExp.get(t) : labelled(t) ? null : this.impRateAt?.(t);
       if (r != null) out.set(slotOf(t), r);
     }
     return out.size ? out : null;

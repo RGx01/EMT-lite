@@ -11,6 +11,9 @@ export function rateOf(iv) {
   return iv && iv.costExc != null && iv.kwh > MIN_KWH ? Math.abs(iv.costExc) / iv.kwh : null;
 }
 
+/** Used, with no cost yet. */
+export const awaiting = (iv) => Boolean(iv && iv.costExc == null && iv.kwh > MIN_KWH);
+
 function median(xs) {
   const a = [...xs].sort((p, q) => p - q);
   return a.length ? a[Math.floor(a.length / 2)] : null;
@@ -18,11 +21,11 @@ function median(xs) {
 
 /**
  * `day`: Map<slot, interval> for one local day. `slots`: that day's slots in order.
- * `published`: Map<slot, p/kWh exc VAT> (Agile's public rates), or null.
+ * `published`: Map<slot, p/kWh exc VAT>, the rates known without a charge (prices.js clockRates), or null.
  * Returns Map<slot, p/kWh inc VAT | null>.
  *
  *  1. kWh and a cost: the rate it was charged at (prices.js), or costExc ÷ kWh where none is known.
- *  2. Otherwise a published rate for the slot (Agile).
+ *  2. Otherwise the known rate for the slot, `published`.
  *  3. Otherwise the day's charged rate for the same Octopus band. A half-hour with no band (no
  *     import, so nothing carried a charge) takes:
  *       - on a tariff with a fixed off-peak window (`offWindow`, slot → bool: Intelligent's
@@ -65,7 +68,7 @@ export function awaitingCost(day, slots) {
   const out = new Set();
   for (const s of slots) {
     const iv = day?.get(s);
-    if (iv && iv.costExc == null && iv.kwh > MIN_KWH) out.add(s);
+    if (awaiting(iv)) out.add(s);
   }
   return out;
 }
@@ -166,4 +169,24 @@ export function exportRateLine(day, slots, published = null) {
     if (paid.every((iv) => Math.abs(Math.abs(iv.costExc) - r * iv.kwh) <= 0.5)) return new Map(slots.map((s) => [s, r]));
   }
   return solid(raw, slots);
+}
+
+/** Each half-hour's rates for the day's table, as { imp, exp }: Map<slot, p/kWh as shown | null>. What it
+ *  was charged at; where nothing was used, or the cost is still to come, the tariff's rate for that time (a
+ *  dispatch can still make it off-peak once costed). Null only where the rate is not known: unlike the
+ *  chart's line, a gap is not filled from the half-hour before. */
+export function tableRates(dayKey, day, eday, slots, { known = null, knownExp = null, offWindow = null, vat = vatRate } = {}) {
+  const v = 1 + vat(dayKey);
+  const split = slots.some((s) => day?.get(s)?.split);
+  const line = split ? sideRateLine(dayKey, day, slots, 'home', vat) : rateLine(dayKey, day, slots, known, vat, offWindow);
+  const imp = new Map(), exp = new Map();
+  for (const s of slots) {
+    const iv = day?.get(s);
+    const charged = iv && iv.costExc != null && iv.kwh > MIN_KWH ? rateOf(iv) : null;
+    imp.set(s, charged != null ? charged * v : line.get(s) ?? null);
+    exp.set(s, awaiting(eday?.get(s)) ? null : rateOf(eday?.get(s)) ?? knownExp?.get(s) ?? null);
+  }
+  const one = new Set([...exp.values()].filter((r) => r != null).map((r) => r.toFixed(4)));
+  if (one.size === 1) for (const s of slots) if (exp.get(s) == null && !awaiting(eday?.get(s))) exp.set(s, Number([...one][0]));
+  return { imp, exp };
 }

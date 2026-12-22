@@ -371,6 +371,14 @@ The day chart's rate for each half-hour is what Octopus charged:
   the amount fits, at any hour (a dispatch is off-peak in the afternoon). An amount that fits no known price shows
   as amount ÷ kWh, never as a price that was not charged. The cache keeps the supplier's answers; rates are
   worked out when the half-hours are read.
+- **Where nothing was used** (`clockRates`, 22 Dec 2026, from #85's reporter: a table dash at 09:00, and a line still
+  at the night rate). The rate is still known: from the published price in force, where a tariff's prices come with
+  their hours (on a fixed tariff swapped for the agreement's own, matched cheapest to dearest, when the account's
+  charges say so); or, for day and night prices published without hours (Economy 7), from the off-peak labels on the
+  agreement's own half-hours, read by GMT or by local time, whichever they contradict less, at that band's price on
+  the nearest day. Only then the rules above. The day table and CSV show it, a half-hour used but not costed yet included (the user,
+  22 Dec 2026: always a rate; a dispatch's changes to off-peak when its cost arrives). They leave a dash only where the
+  rate is not known, rather than carry one over a gap.
 - Rejected: published rates alone, by the clock, for every account. They miss Intelligent's dispatch off-peak
   half-hours, which only Octopus's labels and amounts carry.
 

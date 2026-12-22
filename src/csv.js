@@ -7,7 +7,7 @@
 // out: a file gets passed around.
 
 import { dayKeyOf, isoLocal, HALF_HOUR } from './time.js';
-import { rateOf } from './rates.js';
+import { rateOf, awaiting } from './rates.js';
 import { supplierOf } from './suppliers.js';
 
 export const COLUMNS = ['record', 'date', 'start_local', 'end_local', 'start_utc',
@@ -45,12 +45,19 @@ export function rowsOf(data, vat) {
     const es = Object.entries(iv?.split || {}).filter(([k]) => k.startsWith(`${sd}:`));
     return es.length ? es.reduce((t, [, e]) => t + e[what], 0) : null;
   };
+  // the one export rate of each day that had just one, for a half-hour of it with none (as in the day's table)
+  const paidAt = new Map();
+  for (const iv of data.info.export ? data.expPriced : []) {
+    const r = rateOf(iv), day = dayKeyOf(iv.start);
+    if (r != null) paidAt.set(day, paidAt.has(day) && Math.abs(paidAt.get(day) - r) > 1e-4 ? NaN : r);
+  }
+  const usual = (day) => (Number.isFinite(paidAt.get(day)) ? paidAt.get(day) : null);
   const rows = [];
   for (const ms of [...at.keys()].sort((a, b) => a - b)) {
     const { imp, exp, raw, gas } = at.get(ms), day = dayKeyOf(ms), v = vat(day);
     const row = { record: 'half-hour', date: day, start_local: local(ms), end_local: local(ms + HALF_HOUR), start_utc: utc(ms) };
     if (imp) {
-      const ag = agreement('import', ms), r = rateOf(imp) ?? data.published.get(ms) ?? null;
+      const ag = agreement('import', ms), r = rateOf(imp) ?? data.published.get(ms) ?? data.impRateAt?.(ms) ?? null;
       Object.assign(row, { import_supplier: supplier(ag?.src ?? data.info.import?.src), import_tariff: ag?.tariff?.tariffCode, import_kwh: imp.kwh,
         import_band: imp.offPeak === true ? 'off-peak' : imp.offPeak === false ? 'peak' : null,
         import_rate_p_per_kwh_exc_vat: r, vat_percent: v * 100, import_rate_p_per_kwh_inc_vat: r == null ? null : r * (1 + v),
@@ -61,7 +68,19 @@ export function rowsOf(data, vat) {
     if (exp) {
       const ag = agreement('export', ms), pos = (x) => (x == null ? null : Math.abs(x));
       Object.assign(row, { export_supplier: supplier(ag?.src ?? data.info.export?.src), export_tariff: ag?.tariff?.tariffCode, export_kwh: exp.kwh,
-        export_rate_p_per_kwh: rateOf(exp) ?? data.publishedExp.get(ms) ?? null, export_credit_gbp: gbp(pos(exp.costExc)), export_credit_gbp_as_supplied: gbp(pos(raw?.costExc)) });
+        export_rate_p_per_kwh: rateOf(exp) ?? data.publishedExp.get(ms) ?? (awaiting(exp) ? null : usual(day)), export_credit_gbp: gbp(pos(exp.costExc)), export_credit_gbp_as_supplied: gbp(pos(raw?.costExc)) });
+    }
+    // a reading that is missing still has its rate
+    const impAg = imp ? null : agreement('import', ms);
+    if (impAg) {
+      const r = data.impRateAt?.(ms) ?? null;
+      Object.assign(row, { import_supplier: supplier(impAg.src ?? data.info.import?.src), import_tariff: impAg.tariff?.tariffCode,
+        import_rate_p_per_kwh_exc_vat: r, vat_percent: v * 100, import_rate_p_per_kwh_inc_vat: r == null ? null : r * (1 + v) });
+    }
+    const expAg = exp ? null : agreement('export', ms);
+    if (expAg) {
+      Object.assign(row, { export_supplier: supplier(expAg.src ?? data.info.export?.src), export_tariff: expAg.tariff?.tariffCode,
+        export_rate_p_per_kwh: data.publishedExp.get(ms) ?? usual(day) });
     }
     if (gas) Object.assign(row, { gas_reading: gas.kwh, gas_unit: gas.unit });
     rows.push(row);
