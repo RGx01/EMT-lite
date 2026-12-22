@@ -3,6 +3,7 @@
 
 import { recoverCosts } from './kraken.js';
 import { supplierOf } from './suppliers.js';
+import { isAgile, priceKinds, priceExport, rateImport } from './prices.js';
 import { creditsFor, eventsFor, matchHappyHours, HAPPY_HOUR } from './credits.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
@@ -31,37 +32,13 @@ export function agreementAt(agreements, ms) {
   }) || null;
 }
 
-/** An Agile tariff (the AGILE family, Agile Outgoing included), by its product or tariff code. */
-export const isAgile = (tariff) => /AGILE/i.test(`${tariff?.productCode || ''} ${tariff?.tariffCode || ''}`);
+export { isAgile };
 
 /** A predicate on a half-hour's start (ms): the agreement in force then is Agile. Null when no
  *  agreement is, so an account never on Agile passes nothing (EMT's statement_kwh.covers). */
 export function agileOn(agreements) {
   if (!(agreements || []).some((a) => isAgile(a.tariff))) return null;
   return (ms) => isAgile(agreementAt(agreements, ms)?.tariff);
-}
-
-/**
- * The rate a fixed export pays at an instant, p/kWh, from its agreement's single-rate tariff; null
- * where it varies (Agile Outgoing) or is not given. Octopus's half-hourly export amounts fall short of
- * kWh × that rate, by more on a day of small exports (#85, Dec 2026: a fixed 12p drawn as 10.83p to
- * 11.9p), so a fixed export is priced as EMT prices it: kWh × the rate. Pure.
- */
-export function fixedExportRate(agreements) {
-  return (ms) => {
-    const t = agreementAt(agreements, ms)?.tariff;
-    const r = Number(t?.unitRate);
-    return t && t.unitRate != null && !isAgile(t) && Number.isFinite(r) && r > 0 ? r : null;
-  };
-}
-
-/** Export half-hours with a fixed rate's own payment, kWh × rate, where one applies; the rest as
- *  Octopus gave them. Copies: what is cached stays Octopus's answer. Pure. */
-export function priceFixedExport(ivs, rateAt) {
-  return ivs.map((iv) => {
-    const r = rateAt(iv.start);
-    return r == null ? iv : { ...iv, costExc: iv.kwh * r };
-  });
 }
 
 function meterOf(mp) {
@@ -276,6 +253,8 @@ export class AccountData {
     this.exp = [];
     this.gas = [];                // gas half-hours (the gas heatmap), when the account has gas
     this.published = new Map();   // slot start ms → p/kWh exc VAT (Agile)
+    this.publishedExp = new Map();   // the same for Agile Outgoing
+    this.prices = new Map();      // every other tariff's published prices: key → { from, records } (loadPrices)
     this.loaded = [];             // month starts loaded
     this.floor = null;            // the oldest month shown, once Octopus has nothing older (trimEmptyTail)
     this.credits = [];            // per account that supplies electricity (loadCredits); never cached
@@ -332,8 +311,13 @@ export class AccountData {
   }
 
   _rebuild() {
-    this.impDays = byDay(this.imp);
-    this.expDays = this.info.export ? byDay(priceFixedExport(this.exp, fixedExportRate(this.info.export.agreements))) : null;
+    // each half-hour with its real rate (prices.js); imp and exp stay as the supplier gave them
+    const listed = (ag) => this.pricesOf(ag);
+    this.impRated = rateImport(this.imp, this.info.import?.agreements, listed, (ms) => this.published.get(ms) ?? null);
+    this.expPriced = this.info.export
+      ? priceExport(this.exp, this.info.export.agreements, listed, (ms) => this.publishedExp.get(ms) ?? null) : [];
+    this.impDays = byDay(this.impRated);
+    this.expDays = this.info.export ? byDay(this.expPriced) : null;
     const lastOf = (ivs) => ivs.reduce((mx, iv) => Math.max(mx, iv.start), -Infinity);
     const li = lastOf(this.imp), le = lastOf(this.exp);
     this.impCover = { from: this.info.import?.from || null, last: Number.isFinite(li) ? li : null };
@@ -391,13 +375,43 @@ export class AccountData {
     return agreementAt(this.info.import?.agreements, midnight(dayKey) + 12 * 3600000)?.tariff || null;
   }
 
-  /** Published rates for one day as Map<slot, p exc VAT>, or null. */
-  publishedFor(dayKey) {
-    if (!this.published.size) return null;
+  /** Published prices read for an agreement's tariff, [{ from, to, exc }], every list of it together. */
+  pricesOf(ag) {
+    const t = ag?.tariff;
+    return priceKinds(t).flatMap((kind) => this.prices.get(`${ag?.src ?? ''}|${t?.tariffCode}|${kind}`)?.records || []);
+  }
+
+  /** The published prices of every tariff the account has had since `fromKey`, but Agile's, which come
+   *  with their month. A handful of public questions a visit, no key or token sent. A list the supplier
+   *  does not publish (EDF's export) is simply not there: the agreement's own rate is the other source. */
+  async loadPrices(fromKey) {
+    const asks = new Map();
+    for (const kind of ['import', 'export']) {
+      for (const ag of this.info[kind]?.agreements || []) {
+        const t = ag.tariff;
+        if (!t?.productCode || !t.tariffCode || isAgile(t) || (ag.validTo && msOf(ag.validTo) <= midnight(fromKey))) continue;
+        for (const list of priceKinds(t)) {
+          const key = `${ag.src ?? ''}|${t.tariffCode}|${list}`;
+          if (!(this.prices.get(key)?.from <= fromKey)) asks.set(key, { t, list, octo: this.via(kind, ag.src ?? undefined).octo });
+        }
+      }
+    }
+    await Promise.all([...asks].map(async ([key, { t, list, octo }]) => {
+      try {
+        this.prices.set(key, { from: fromKey, records: await octo.publishedRates(t.productCode, t.tariffCode, fromKey, null, list) });
+      } catch { /* not published, or not reached: what is known stays */ }
+    }));
+    if (asks.size) this._rebuild();
+  }
+
+  /** Agile's published rates for one day as Map<slot, p exc VAT>, or null. */
+  publishedFor(dayKey, kind = 'import') {
+    const published = kind === 'export' ? this.publishedExp : this.published;
+    if (!published.size) return null;
     const out = new Map();
     const end = midnight(addDays(dayKey, 1));
     for (let t = midnight(dayKey); t < end; t += HALF_HOUR) {
-      const r = this.published.get(t);
+      const r = published.get(t);
       if (r != null) out.set(slotOf(t), r);
     }
     return out.size ? out : null;
@@ -415,12 +429,17 @@ export class AccountData {
         kept.gas = await this._fetchGas(month);
         await this.cache?.put(key, kept);
       }
-      this._add(month, kept.imp || [], kept.exp || [], kept.rates || [], kept.gas || []);
+      // and one cached before Agile Outgoing's prices were kept with it (18 Dec 2026)
+      if (!Array.isArray(kept.expRates) && this._agileIn('export', month).length) {
+        kept.expRates = await this._fetchAgile('export', month).catch(() => undefined);
+        if (kept.expRates) await this.cache?.put(key, kept);
+      }
+      this._add(month, kept.imp || [], kept.exp || [], kept.rates || [], kept.gas || [], kept.expRates || []);
       return 'device';
     }
     const fresh = await this._fetchMonth(month);
     await this.cache?.put(key, { shape: CACHE_SHAPE, fetchedAt: Date.now(), ...fresh });
-    this._add(month, fresh.imp, fresh.exp, fresh.rates, fresh.gas);
+    this._add(month, fresh.imp, fresh.exp, fresh.rates, fresh.gas, fresh.expRates);
     return 'octopus';
   }
 
@@ -460,12 +479,31 @@ export class AccountData {
     return this._askMeter('gas', windows, ({ octo, number }, w) => octo.gasMeasurements(number, g.mprn, w.start, w.end));
   }
 
-  _add(month, imp, exp, rates, gas = []) {
+  /** A meter's Agile agreements in a month, each with the days of the month it covers. */
+  _agileIn(kind, month) {
+    return (this.info[kind]?.agreements || []).filter((a) => isAgile(a.tariff) && a.tariff.productCode)
+      .map((ag) => ({ ag,
+        start: ag.validFrom && dateKey(ag.validFrom) > month.start ? dateKey(ag.validFrom) : month.start,
+        end: ag.validTo && dateKey(ag.validTo) < month.end ? dateKey(ag.validTo) : month.end }))
+      .filter((x) => x.start < x.end);
+  }
+
+  /** Those agreements' published half-hourly rates. A rate's open end (Infinity) is stored as null:
+   *  IndexedDB keeps it, but plainly. */
+  async _fetchAgile(kind, month) {
+    const got = await Promise.all(this._agileIn(kind, month).map(({ ag, start, end }) => this.via(kind, ag.src ?? undefined).octo
+      .publishedRates(ag.tariff.productCode, ag.tariff.tariffCode, start, end)));
+    return got.flat().map((r) => ({ ...r, to: Number.isFinite(r.to) ? r.to : null }));
+  }
+
+  _add(month, imp, exp, rates, gas = [], expRates = []) {
     this.imp.push(...imp);
     if (this.info.export) this.exp.push(...exp);
     if (this.info.gas) this.gas.push(...gas);
-    for (const r of rates) {
-      for (let s = r.from; s < Math.min(r.to ?? Infinity, midnight(month.end)); s += HALF_HOUR) this.published.set(s, r.exc);
+    for (const [list, into] of [[rates, this.published], [expRates || [], this.publishedExp]]) {
+      for (const r of list) {
+        for (let s = r.from; s < Math.min(r.to ?? Infinity, midnight(month.end)); s += HALF_HOUR) into.set(s, r.exc);
+      }
     }
     this.loaded.push(month.start);
     this._rebuild();
@@ -481,9 +519,9 @@ export class AccountData {
     this.imp = this.imp.filter(outside);
     this.exp = this.exp.filter(outside);
     this.gas = this.gas.filter(outside);
-    for (const t of [...this.published.keys()]) if (t >= lo && t < hi) this.published.delete(t);
+    for (const m of [this.published, this.publishedExp]) for (const t of [...m.keys()]) if (t >= lo && t < hi) m.delete(t);
     this.loaded = this.loaded.filter((s) => s !== month.start);
-    this._add(month, fresh.imp, fresh.exp, fresh.rates, fresh.gas);
+    this._add(month, fresh.imp, fresh.exp, fresh.rates, fresh.gas, fresh.expRates);
   }
 
   async _fetchMonth(month) {
@@ -495,18 +533,15 @@ export class AccountData {
     const importing = imp ? (async () => {
       const got = await this._askMeter('import', windows, measure(imp.mpan, 'CONSUMPTION'),
         ({ octo, number }, part, from) => recoverCosts(octo, number, imp.mpan, part, 'CONSUMPTION', dayKeyOf, Date.now(), from));
-      const ag = agreementAt(imp.agreements, midnight(month.start) + 15 * 86400000);
-      const t = ag?.tariff;
-      const rates = t?.productCode && /AGILE/i.test(t.productCode)
-        ? await this.via('import', ag.src ?? imp.src).octo.publishedRates(t.productCode, t.tariffCode, month.start, month.end) : [];
-      return { got, rates };
+      return { got, rates: await this._fetchAgile('import', month) };
     })() : Promise.resolve(null);
     const exporting = this.info.export
       ? this._askMeter('export', windows, measure(this.info.export.mpan, 'GENERATION')) : Promise.resolve(null);
-    const [i, e, gas] = await Promise.all([importing, exporting, this._fetchGas(month)]);
-    // nothing is added until the whole month is in, so a month is never half shown. A rate's
-    // open end (Infinity) is stored as null: IndexedDB keeps it, but plainly.
-    return { imp: i?.got || [], exp: e || [], gas, rates: (i?.rates || []).map((r) => ({ ...r, to: Number.isFinite(r.to) ? r.to : null })) };
+    // Agile Outgoing's prices only name and round the export: without them its amounts stand, and the
+    // month is kept without a list, so the next visit asks again
+    const [i, e, gas, expRates] = await Promise.all([importing, exporting, this._fetchGas(month), this._fetchAgile('export', month).catch(() => undefined)]);
+    // nothing is added until the whole month is in, so a month is never half shown
+    return { imp: i?.got || [], exp: e || [], gas, rates: i?.rates || [], expRates };
   }
 
   /** The months to show: the unbroken run of loaded months back from this one. Months load

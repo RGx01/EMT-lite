@@ -1993,37 +1993,166 @@ describe('Octoplus events (design \u00a75.6)', () => {
   });
 });
 
-import { fixedExportRate, priceFixedExport } from '../src/data.js';
+import { priceExport, rateImport, agreementRates, priceKinds } from '../src/prices.js';
+import { rateOf } from '../src/rates.js';
+import { csvOf, csvName, rowsOf, cell, COLUMNS } from '../src/csv.js';
+import { vatRate as calendarVat } from '../src/vat.js';
 
-describe('a fixed export rate (#85)', () => {
-  const ag = (from, to, tariff) => ({ validFrom: from, validTo: to, tariff });
-  const fixed = { productCode: 'OUTGOING-FIX-12M-19-05-13', tariffCode: 'E-1R-OUTGOING-FIX-12M-19-05-13-C', isExport: true, unitRate: 12 };
-  const at = (k) => Date.parse(`${k}T12:00:00Z`);
+describe('the real export rate (#85)', () => {
+  const at = (k, h = 12) => Date.parse(`${k}T00:00:00Z`) + h * 3600000;
+  const ag = (tariff, from = '2025-07-01T00:00:00Z', to = null) => ({ validFrom: from, validTo: to, tariff });
+  // Octopus's amounts come in hundredths of a penny
+  const day = (k, rate, kwhs = [0.002, 0.07, 0.4, 1.2]) => kwhs.map((kwh, i) => ({ start: at(k, 10) + i * 1800000, kwh, costExc: Math.round(kwh * rate * 100) / 100 }));
+  const rates = (ivs) => [...new Set(ivs.map((iv) => iv.rate))];
+  // as Octopus publishes Outgoing Octopus: 15p, then 12p from 1 March 2026
+  const outgoing = { productCode: 'OUTGOING-VAR-24-10-26', tariffCode: 'E-1R-OUTGOING-VAR-24-10-26-C', unitRate: 12 };
+  const published = [{ from: Date.parse('2026-03-01T00:00:00Z'), to: Infinity, exc: 12 }, { from: Date.parse('2024-10-25T23:00:00Z'), to: Date.parse('2026-03-01T00:00:00Z'), exc: 15 }];
 
-  it('is the agreement\u2019s own rate, and none where it varies or is not given', () => {
-    const rate = fixedExportRate([ag('2026-01-01T00:00:00Z', '2026-07-01T00:00:00Z', fixed),
-      ag('2026-07-01T00:00:00Z', '2026-10-01T00:00:00Z', { productCode: 'AGILE-OUTGOING-19-05-13', tariffCode: 'X', unitRate: 15 }),
-      ag('2026-10-01T00:00:00Z', null, { productCode: 'OUTGOING-VAR', tariffCode: 'Y' })]);
-    expect([rate(at('2026-03-01')), rate(at('2026-08-01')), rate(at('2026-11-01')), rate(at('2025-11-01'))]).toEqual([12, null, null, null]);
+  it('a variable tariff is the price of the day, not the agreement\u2019s, which is today\u2019s', () => {
+    const got = priceExport([...day('2026-02-10', 15), ...day('2026-03-10', 12)], [ag(outgoing)], () => published);
+    expect(got.map((iv) => iv.rate)).toEqual([15, 15, 15, 15, 12, 12, 12, 12]);
+    expect(got[3].costExc).toBeCloseTo(18, 9);
   });
-
-  it('prices each half-hour at it, so a day of small exports is 12p, not what Octopus\u2019s pennies come to', () => {
-    // Octopus's amounts as the issue saw them: each a little short of 12p a kWh
-    const day = [0.07, 0.4, 1.2, 0.13].map((kwh, i) => ({ start: at('2026-03-01') + i * 1800000, kwh, costExc: Math.floor(kwh * 12) }));
-    const was = day.reduce((t, iv) => t + iv.costExc, 0) / day.reduce((t, iv) => t + iv.kwh, 0);
-    expect(was).toBeLessThan(11.5);
-    const priced = priceFixedExport(day, fixedExportRate([ag('2026-01-01T00:00:00Z', null, fixed)]));
-    expect(priced.map((iv) => iv.costExc)).toEqual([0.84, 4.8, 14.4, 1.56].map((x) => expect.closeTo(x, 9)));
-    expect(day[0].costExc).toBe(0);                    // what was cached is left as Octopus gave it
-    const line = exportRateLine(new Map(priced.map((iv, i) => [i, iv])), [0, 1, 2, 3]);
-    expect([...line.values()].map((r) => +r.toFixed(9))).toEqual([12, 12, 12, 12]);
-    const s = summarise({ start: '2026-03-01', end: '2026-03-02' }, new Map(), { from: null, last: null },
-      byDay(priced), { from: '2026-01-01', last: priced.at(-1).start });
-    expect(s.bill.exportCredit).toBe(22);              // 1.8 kWh \u00d7 12p, rounded once (Octopus's pennies: 20)
+  it('with no published prices, the agreement\u2019s is used only where Octopus paid it', () => {
+    const feb = day('2026-02-10', 15);
+    const got = priceExport([...feb, ...day('2026-03-10', 12)], [ag(outgoing)]);
+    expect(got.slice(0, 4)).toEqual(feb);                  // 2026.12.8 made these 12p
+    expect(rates(got.slice(4))).toEqual([12]);
   });
+  it('a fixed tariff is the rate agreed, not what new customers now get', () => {
+    const got = priceExport(day('2026-02-10', 5.5), [ag({ ...outgoing, unitRate: 5.5 })], () => published);
+    expect(rates(got)).toEqual([5.5]);
+  });
+  it('the reporter\u2019s days, up to a tenth short, are the 12p agreed', () => {
+    expect(rates(priceExport(day('2026-11-10', 10.83), [ag(outgoing)], () => published))).toEqual([12]);
+  });
+  it('a day too small to tell goes with the days that could, before it or after', () => {
+    const tiny = (k) => day(k, 5.5, [0.002, 0.003]);
+    const got = priceExport([...tiny('2026-02-09'), ...day('2026-02-10', 5.5), ...tiny('2026-02-11')], [ag({ ...outgoing, unitRate: 5.5 })], () => published);
+    expect(rates(got)).toEqual([5.5]);
+  });
+  it('Agile Outgoing is its published half-hour, so a tiny export is not 10p; without prices its amounts stand', () => {
+    const agile = { productCode: 'AGILE-OUTGOING-19-05-13', tariffCode: 'X' };
+    const ivs = [[0.001, 14.87], [0.5, 23.04], [1, 15.33]].map(([kwh, r], i) => ({ start: at('2026-12-13') + i * 1800000, kwh, costExc: Math.round(kwh * r * 100) / 100 }));
+    const listed = new Map(ivs.map((iv, i) => [iv.start, [14.87, 23.04, 15.33][i]]));
+    expect(rateOf(ivs[0])).toBeCloseTo(10, 6);
+    expect(priceExport(ivs, [ag(agile)], () => [], (ms) => listed.get(ms) ?? null).map((iv) => iv.rate)).toEqual([14.87, 23.04, 15.33]);
+    expect(priceExport(ivs, [ag(agile)])).toEqual(ivs);
+  });
+  it('a day with no export has its rate too, with no published list (EDF) as with one', () => {
+    const none = [{ start: at('2026-11-10'), kwh: 0, costExc: 0 }];
+    expect(rates(priceExport(none, [ag(outgoing)]))).toEqual([12]);
+    expect(rates(priceExport(none, [ag(outgoing)], () => published))).toEqual([12]);
+  });
+  it('fills a half-hour with kWh and no amount yet, and leaves what it was given alone', () => {
+    const ivs = [...day('2026-11-10', 12), { start: at('2026-11-11'), kwh: 0.5, costExc: null }];
+    const before = structuredClone(ivs);
+    expect(priceExport(ivs, [ag(outgoing)], () => published).at(-1).costExc).toBe(6);
+    expect(ivs).toEqual(before);
+  });
+  it('the bill\u2019s credit is kWh \u00d7 the day\u2019s price', () => {
+    const got = priceExport(day('2026-02-10', 15), [ag(outgoing)], () => published);
+    const s = summarise({ start: '2026-02-10', end: '2026-02-11' }, new Map(), { from: null, last: null }, byDay(got), { from: '2026-01-01', last: got.at(-1).start });
+    expect(s.bill.exportCredit).toBe(25);                  // 1.672 kWh \u00d7 15p = 25.08p
+    expect(new Set(exportRateLine(byDay(got).get('2026-02-10'), [0, 20, 21, 22, 23, 47]).values())).toEqual(new Set([15]));
+  });
+});
 
-  it('fills a half-hour Octopus has the kWh for and no amount yet', () => {
-    const priced = priceFixedExport([{ start: at('2026-03-01'), kwh: 0.5, costExc: null }], () => 12);
-    expect(priced[0].costExc).toBe(6);
+describe('the real import rate', () => {
+  const start = Date.parse('2026-11-10T00:00:00Z');
+  const iog = [{ validFrom: '2026-01-01T00:00:00Z', validTo: null, tariff: { __typename: 'FourRateEvTariff', preVatDayRate: 32.31, preVatNightRate: 5.49, preVatEvDevicePeakRate: 32.31, preVatEvDeviceOffPeakRate: 5.49 } }];
+  const iv = (slot, kwh, costExc, offPeak = null, split = null) => ({ start: start + slot * 1800000, kwh, costExc, offPeak, split });
+
+  it('is the one charged, a dispatch in the afternoon included, and every amount stays Octopus\u2019s', () => {
+    const got = rateImport([iv(2, 1, 5.49, true), iv(28, 3, 16.47, true), iv(30, 0.4, 12.92, false)], iog);
+    expect(got.map((x) => x.rate)).toEqual([5.49, 5.49, 32.31]);
+    expect(got.map((x) => x.costExc)).toEqual([5.49, 16.47, 12.92]);
+  });
+  it('tells a tiny half-hour\u2019s rate by its band', () => {
+    const got = rateImport([iv(2, 1, 5.49, true), iv(3, 0.001, 0.01, true), iv(30, 0.4, 12.92, false)], iog);
+    expect(got[1].rate).toBe(5.49);                        // 0.01p \u00f7 0.001 kWh is 10p
+  });
+  it('a charge that is no known price is not given one', () => {
+    const got = rateImport([iv(30, 1, 20, false)], iog);
+    expect(got[0].rate).toBe(undefined);
+    expect(rateOf(got[0])).toBe(20);
+  });
+  it('names each House / EV bucket\u2019s, and Agile\u2019s published half-hour', () => {
+    const split = { 'ev:off': { kwh: 3, cost: 16.47 }, 'home:off': { kwh: 0.001, cost: 0.01 } };
+    const got = rateImport([iv(2, 3.001, 16.48, true, split)], iog);
+    expect([got[0].split['ev:off'].rate, got[0].split['home:off'].rate]).toEqual([5.49, 5.49]);
+    expect(split['ev:off'].rate).toBe(undefined);
+    const agile = [{ validFrom: null, validTo: null, tariff: { productCode: 'AGILE-24-10-01', tariffCode: 'X' } }];
+    expect(rateImport([iv(2, 0.002, 0.04)], agile, () => [], () => 17.32)[0].rate).toBe(17.32);
+  });
+  it('knows each kind of tariff\u2019s lists and rates', () => {
+    expect(priceKinds(iog[0].tariff)).toHaveLength(4);
+    expect(priceKinds({})).toEqual(['standard-unit-rates']);
+    expect(agreementRates({ unitRate: 12, preVatUnitRate: 11 }, true)).toEqual([12]);
+    expect(agreementRates({ unitRates: [{ value: 21, preVatValue: 20 }, { value: 21, preVatValue: 20 }] })).toEqual([20]);
+  });
+});
+
+describe('loading published prices', () => {
+  const info = (over = {}) => ({ number: 'A-0000ABC7', supplier: 'octopus', gas: null, import: null,
+    export: { mpan: '2600000000002', from: '2024-01-01', agreements: [
+      { validFrom: '2024-01-01T00:00:00Z', validTo: '2025-01-01T00:00:00Z', tariff: { productCode: 'OLD', tariffCode: 'OLD-C', unitRate: 4 } },
+      { validFrom: '2025-01-01T00:00:00Z', validTo: '2026-12-10T00:00:00Z', tariff: { productCode: 'P', tariffCode: 'P-C', unitRate: 12 } },
+      { validFrom: '2026-12-10T00:00:00Z', validTo: null, tariff: { productCode: 'AGILE-OUTGOING-19-05-13', tariffCode: 'AO-C' } }] }, ...over });
+  it('asks once for each tariff in the months shown, and a refusal stops nothing', async () => {
+    const asked = [];
+    const d = new AccountData({ async publishedRates(p) { asked.push(p); throw new Error('404'); } }, info());
+    await d.loadPrices('2025-12-01');
+    expect(asked).toEqual(['P']);                          // the old one ended; Agile's come with the month
+    const e = new AccountData({ async publishedRates() { asked.push('again'); return []; } }, info());
+    await e.loadPrices('2025-12-01'); await e.loadPrices('2025-12-01');
+    expect(asked.filter((x) => x === 'again')).toHaveLength(1);
+  });
+  it('gets Agile Outgoing\u2019s prices for the days it held, for a month cached without them too', async () => {
+    const asked = [];
+    const client = { async measurements() { return []; }, async publishedRates(p, t, from, to) { asked.push([p, from, to]); return [{ from: Date.parse('2026-12-11T12:00:00Z'), to: Date.parse('2026-12-11T12:30:00Z'), exc: 15.5 }]; } };
+    const month = { start: '2026-12-01', end: '2027-01-01' };
+    const cache = memoryCache();
+    await cache.put(monthKey(info(), month), { shape: CACHE_SHAPE, fetchedAt: Date.parse('2027-03-01T00:00:00Z'), imp: [], exp: [], rates: [], gas: [] });
+    const d = new AccountData(client, info(), cache);
+    expect(await d.loadMonth(month)).toBe('device');
+    expect(asked).toEqual([['AGILE-OUTGOING-19-05-13', '2026-12-10', '2027-01-01']]);
+    expect(d.publishedFor('2026-12-11', 'export').get(24)).toBe(15.5);
+    await new AccountData(client, info(), cache).loadMonth(month);
+    expect(asked).toHaveLength(1);                         // kept with the month now
+  });
+});
+
+describe('the CSV export', () => {
+  const build = () => {
+    const t = Date.parse('2026-10-25T00:00:00Z');         // the clocks go back: 01:00 and 01:30 come twice
+    const d = new AccountData({}, { number: 'A-0000ABC7', supplier: 'octopus',
+      import: { mpan: '2600000000001', from: '2026-01-01', agreements: [{ validFrom: '2026-01-01T00:00:00Z', validTo: null, tariff: { tariffCode: 'E-1R-DEMO-C', displayName: 'Demo', preVatStandingCharge: 48 } }] },
+      export: { mpan: '2600000000002', from: '2026-01-01', agreements: [{ validFrom: '2026-01-01T00:00:00Z', validTo: null, tariff: { tariffCode: 'OUT-C', unitRate: 12 } }] },
+      gas: { mprn: '9000000000', from: '2026-01-01', agreements: [] } });
+    d.imp = [0, 1, 2, 3].map((i) => ({ start: t + i * 1800000, kwh: 1, costExc: 20, standingExc: 1, offPeak: true, split: null }));
+    d.exp = [{ start: t, kwh: 0.5, costExc: 5.99, standingExc: null, offPeak: null, split: null }];
+    d.gas = [{ start: t, kwh: 0.3, unit: 'm\u00b3' }];
+    d.credits = [{ src: null, credits: [{ id: '1', posted: '2026-11-05', made: '2026-11-05', title: '=HYPERLINK("x"), thanks', reason: null, reversed: false, pence: 500, statement: 's' }],
+      statements: [{ id: 's', issued: '2026-11-08', from: '2026-10-08', to: '2026-11-08' }], events: [{ id: 1, type: 'TURN_DOWN', start: t, end: t + 3600000, points: 200, pence: null, kwh: null }], points: { points: 800, pence: 100 } }];
+    d._rebuild();
+    return d;
+  };
+  it('has every record held, and both of the clocks-back half-hours', () => {
+    const rows = rowsOf(build(), calendarVat);
+    const count = (r) => rows.filter((x) => x.record === r).length;
+    expect([count('half-hour'), count('agreement'), count('credit'), count('statement'), count('event'), count('octopoints')]).toEqual([4, 2, 1, 1, 1, 1]);
+    expect(rows.slice(0, 4).map((r) => r.start_local.slice(11, 16))).toEqual(['01:00', '01:30', '01:00', '01:30']);
+    expect(new Set(rows.slice(0, 4).map((r) => r.start_utc)).size).toBe(4);
+    expect(rows[0]).toMatchObject({ import_kwh: 1, import_cost_gbp_exc_vat: 0.2, export_rate_p_per_kwh: 12, export_credit_gbp: 0.06, export_credit_gbp_as_supplied: 0.0599, gas_reading: 0.3 });
+    for (const r of rows) expect(Object.keys(r).filter((k) => !COLUMNS.includes(k))).toEqual([]);
+  });
+  it('names no account or meter, and runs no formula', () => {
+    const text = csvOf(build(), calendarVat);
+    for (const id of ['A-0000ABC7', '2600000000001', '2600000000002', '9000000000']) expect(text).not.toContain(id);
+    expect(text).toContain('"\'=HYPERLINK(""x""), thanks"');
+    expect(new Set(text.trim().split('\r\n').filter((l) => !l.includes('HYPERLINK')).map((l) => l.split(',').length))).toEqual(new Set([COLUMNS.length]));
+    expect(csvName(build())).toBe('emt-lite-2026-10-25-to-2026-10-25.csv');
+    expect([cell(null), cell(-0.5), cell('-x'), cell(0.1 + 0.2)]).toEqual(['', '-0.5', "'-x", '0.3']);
   });
 });
