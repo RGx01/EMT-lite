@@ -374,7 +374,9 @@ The day chart's rate for each half-hour is what Octopus charged:
 - **Where nothing was used** (`clockRates`, 22 Dec 2026, from #85's reporter: a table dash at 09:00, and a line still
   at the night rate). The rate is still known: from the published price in force, where a tariff's prices come with
   their hours (on a fixed tariff swapped for the agreement's own, matched cheapest to dearest, when the account's
-  charges say so); or, for day and night prices published without hours (Economy 7), from the off-peak labels on the
+  charges say so); on Intelligent and GoElectric, from their fixed off-peak hours, never learned (dev did learn them
+  for IOG-SMB for a few hours: evenings the car often charged showed as off-peak on a day with no readings yet); or, for
+  day and night prices published without hours (Economy 7), from the off-peak labels on the
   agreement's own half-hours, read by GMT or by local time, whichever they contradict less, at that band's price on
   the nearest day. Only then the rules above. The day table and CSV show it, a half-hour used but not costed yet included (the user,
   22 Dec 2026: always a rate; a dispatch's changes to off-peak when its cost arrives). They leave a dash only where the
@@ -418,12 +420,14 @@ the same sign-in: no new host.
 
 ### 5.7 Export data (CSV)
 
-A button beside the status line on every tab (`src/csv.js`, 22 Dec 2026): everything loaded, as one file made in
+A button in the bar that stays on screen, the bills' (beside Show Data) or a heatmap's (`src/csv.js`, 22 Dec 2026): everything loaded, as one file made in
 the browser. Nothing is asked for or sent. One header and a `record` column: a row per half-hour (by instant, so
 the clocks-back hour is two), with import, export, gas, the rate, the House / EV split and VAT; then the
 agreements, credits, statements, Octoplus events and Octopoints. Export has both EMT-Lite's credit and the one the
 supplier gave. **Account and meter numbers are left out**, as the file is likely to be shared. Text a spreadsheet
-would run as a formula is made plain. It is off while months load, so a file is never half a load.
+would run as a formula is made plain. It appears only once
+the months, credits and prices are all in, so a file is never half a load; its place in the bar is kept, so the bar
+does not change height.
 
 ### 5.4 Rate limits
 
