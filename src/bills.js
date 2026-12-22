@@ -8,7 +8,7 @@ import {
 import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
-import { rateLine, tableRates, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
+import { rateLine, tableRates, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost, dayAxes } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
@@ -700,19 +700,13 @@ export class BillsView {
       if (slots.some((s) => er.get(s) != null)) datasets.push(line('Export rate p/kWh', dark ? PALETTE.exportRate : '#00684C', er));
     }
     for (const d of datasets) if (d.type === 'bar' && d.data.every((v) => v == null)) d.hidden = true;
-    // The rate axis shares the kWh axis's zero (EMT's _alignY2): with export below zero, the rate
-    // axis reaches below zero by the same proportion, and its negative ticks are not labelled.
-    let kMin = 0, kMax = 0;
+    let kLow = 0, kHigh = 0;
     slots.forEach((_, i) => {
       let pos = 0, neg = 0;
       for (const d of datasets) if (d.type === 'bar' && !d.hidden) { const v = d.data[i] || 0; if (v > 0) pos += v; else neg += v; }
-      kMax = Math.max(kMax, pos); kMin = Math.min(kMin, neg);
+      kHigh = Math.max(kHigh, pos); kLow = Math.min(kLow, neg);
     });
-    const up = (v, step) => Math.max(step, Math.ceil((v - 1e-9) / step) * step);
-    const rMax = up(Math.max(1, ...datasets.filter((d) => d.type === 'line').flatMap((d) => d.data.filter((v) => v != null))) * 1.05, 5);
-    kMax = up(kMax * 1.05, 0.5);
-    kMin = kMin < 0 ? -up(-kMin * 1.05, 0.5) : 0;
-    const rMin = rMax * (kMin / kMax);
+    const { kMin, kMax, rMin, rMax, rLow, rStep } = dayAxes(kLow, kHigh, datasets.filter((d) => d.type === 'line').flatMap((d) => d.data));
 
     const chart = new Chart(box.querySelector('canvas'), {
       data: { labels: slots.map(fmtSlot), datasets: datasets.filter((d) => !(d.type === 'bar' && d.hidden)) },
@@ -724,7 +718,7 @@ export class BillsView {
           kwh: { position: 'left', stacked: true, min: kMin, max: kMax,
             title: { display: true, text: 'kWh', color: text }, ticks: { color: text, stepSize: 0.5 }, grid: { color: grid } },
           rate: { position: 'right', min: rMin, max: rMax, title: { display: true, text: 'p/kWh', color: text },
-            ticks: { color: text, stepSize: 5, callback: (v) => (v < 0 || Math.abs(v % 5) > 1e-6 ? '' : v) }, grid: { display: false } },
+            ticks: { color: text, stepSize: rStep, autoSkip: false, callback: (v) => (v < rLow - 1e-6 || Math.abs(v % rStep) > 1e-6 ? '' : v) }, grid: { display: false } },
         },
         plugins: {
           // A rate's key is a line and a bar's a block, the same in the legend and the hover

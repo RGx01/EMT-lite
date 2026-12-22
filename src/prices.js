@@ -177,7 +177,7 @@ export function clockRates(rated, agreements, records = () => [], agileAt = () =
     byAg.get(g.ag).push(g);
   }
   const nearest = (list, ms) => list.reduce((b, x) => (!b || Math.abs(x.at - ms) < Math.abs(b.at - ms) ? x : b), null);
-  const charged = (iv) => (iv.costExc != null && iv.kwh > 0.0005 ? iv.rate ?? (iv.kwh > 0.05 ? Math.abs(iv.costExc) / iv.kwh : null) : null);
+  const charged = (iv) => (iv.costExc != null && iv.kwh > 0.0005 ? iv.rate ?? (iv.kwh > 0.05 ? iv.costExc / iv.kwh : null) : null);
   const dayRates = (list, lo, hi) => distinct(list.filter((r) => r.from < hi && r.to > lo).map((r) => r.exc));
 
   const about = new Map();
