@@ -92,7 +92,7 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 /* the heatmap's header (status and legend): sticks below the top bar as the bills' bar does */
 .hm-head { position: sticky; top: var(--top-h, 0px); z-index: 20; background: var(--surface); border: 1px solid var(--border);
   border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); padding: 8px 12px; margin: 0 0 12px; }
-.hm-head .status { margin-bottom: 4px; }
+.hm-head .status-row { margin-bottom: 4px; }
 /* one line, so a longer status (loading, then up to date) never moves the page under it */
 .hm-head .status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 0; height: 20px; }
 .hm-head .hm-legend { margin-bottom: 0; }
@@ -110,6 +110,10 @@ select, input { background: var(--surface); border: 1px solid var(--border); bor
 .hm-tip.fixed { position: fixed; left: 8px; right: 8px; width: auto; white-space: normal; text-align: center; font-size: 13px; padding: 8px 10px; }
 .hm-tip { position: absolute; width: max-content; max-width: calc(100vw - 16px); white-space: normal; z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 #more { margin: 8px 0 24px; }
+/* the status line, and the CSV button beside it, on every tab */
+.status-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.status-row .status { flex: 1 1 auto; min-width: 0; margin: 0; }
+#export-csv { flex: none; font-size: 13px; padding: 4px 10px; }
 #account-pick { margin-bottom: 12px; }
 .bill-rows tr.sub-head th { padding-top: 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
 

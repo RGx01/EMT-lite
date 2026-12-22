@@ -11,6 +11,20 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.9] — 2026-12-22
+
+- **Fixed: export before a price change was credited at the price after it.** Since 2026.12.8 a single-rate
+  export was priced at the rate on your agreement, which on a variable tariff is today's. Outgoing Octopus fell
+  from 15p to 12p on 1 March 2026, so earlier export showed at 12p and the credit on those bills was too low.
+  It is now priced at the rate of the day.
+- **Rates are the real ones**: the price published for your tariff, or the one in your agreement, on the charts
+  and in the data tables, for import and export, Agile included. Before, a very small half-hour could show a
+  rate that nobody charges. Import costs are still exactly what your supplier gives. Agile Outgoing's credit can
+  move by a few pence, as each half-hour is now its published price.
+- **Export data (CSV)**, beside the status line: everything the page has loaded, in one file made in your browser.
+  Half-hours of electricity and gas, rates and costs, agreements, credits, statements and Octoplus events; the
+  `record` column says which each row is. Your account and meter numbers are left out.
+
 ## [2026.12.8] — 2026-12-18
 
 - **A fixed export rate is paid at that rate.** Octopus's half-hourly export amounts come to a little less
@@ -209,7 +223,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.8...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.9...dev
+[2026.12.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.9
 [2026.12.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.8
 [2026.12.7]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.7
 [2026.12.6]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.6

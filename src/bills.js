@@ -8,7 +8,7 @@ import {
 import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
-import { rateLine, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
+import { rateLine, rateOf, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
@@ -432,11 +432,11 @@ export class BillsView {
     for (const s of slots) {
       const iv = day?.get(s), ev = eday?.get(s);
       const cost = iv?.costExc != null ? iv.costExc * v : null;
-      const cells = [fmtSlot(s), iv ? iv.kwh : null, cost != null && iv.kwh > 0.0005 ? cost / iv.kwh : null, cost != null ? cost / 100 : null];
+      const cells = [fmtSlot(s), iv ? iv.kwh : null, cost != null && iv.kwh > 0.0005 ? rateOf(iv) * v : null, cost != null ? cost / 100 : null];
       if (split) { const [hk, hc] = side(iv, 'home'), [ek, ec] = side(iv, 'ev'); cells.push(hk, hc != null ? hc / 100 : null, ek, ec != null ? ec / 100 : null); }
       if (eday) {
         const pay = ev?.costExc != null ? Math.abs(ev.costExc) : null;
-        cells.push(ev ? ev.kwh : null, pay != null && ev.kwh > 0.0005 ? pay / ev.kwh : null, pay != null ? pay / 100 : null);
+        cells.push(ev ? ev.kwh : null, pay != null && ev.kwh > 0.0005 ? rateOf(ev) : null, pay != null ? pay / 100 : null);
       }
       const tr = el('tr');
       cells.forEach((c, i) => {
@@ -691,7 +691,7 @@ export class BillsView {
       const credit = (s) => (eday.get(s)?.costExc == null ? null : Math.abs(eday.get(s).costExc));
       datasets.push({ ...bar('Export', PALETTE.export, (s) => (eday.get(s) ? -eday.get(s).kwh : null)), stack: 'kwh',
         _cost: slots.map(credit), _credit: true });
-      const er = exportRateLine(eday, slots);
+      const er = exportRateLine(eday, slots, this.data.publishedFor(k, 'export'));
       if (slots.some((s) => er.get(s) != null)) datasets.push(line('Export rate p/kWh', dark ? PALETTE.exportRate : '#00684C', er));
     }
     for (const d of datasets) if (d.type === 'bar' && d.data.every((v) => v == null)) d.hidden = true;
