@@ -6,6 +6,8 @@ import { DemoOctopus, demoAccountInfo, DEMO_NUMBER } from './demo.js';
 import { parseKey, addMonths } from './time.js';
 import { deviceCache, deleteDeviceCache } from './cache.js';
 import { BillsView } from './bills.js';
+import { csvOf, csvName } from './csv.js';
+import { vatFor } from './vat.js';
 import { renderHeatmap } from './heatmap.js';
 import { isDark, toggleTheme, onThemeChange } from './theme.js';
 
@@ -50,7 +52,7 @@ function setTab(t) {
   const heat = t === 'heatmap' || t === 'gas';
   $('view-heatmap').hidden = !heat;   // both heatmaps draw in one place
   // on a heatmap the status line rides in the sticky header with the legend
-  if (heat) $('hm-head').prepend($('status')); else $('account-pick').before($('status'));
+  if (heat) $('hm-head').prepend($('status-row')); else $('account-pick').before($('status-row'));
   redraw();
 }
 
@@ -122,6 +124,7 @@ function resetPage() {
   accounts = []; held = [];
   notice('');
   $('add-supplier').hidden = true;
+  $('export-csv').hidden = true;
   $('key').value = '';
   $('app').hidden = true;
   $('tabs').hidden = true;
@@ -195,6 +198,7 @@ async function start(o, info) {
   });
   creditsFrom = null;
   loadCredits();
+  loadPrices();
   await loadMonths(monthsToLoad(monthsWanted));
 }
 
@@ -208,8 +212,13 @@ const REFRESH_AFTER_MS = 3600000;
 let fetchedAt = 0, loading = false;
 
 async function loadMonths(months, more = false) {
+  const mine = data;
   loading = true;
-  try { return await loadMonthsNow(months, more); } finally { loading = false; fetchedAt = Date.now(); }
+  $('export-csv').disabled = true;            // half a load is not everything held
+  try { return await loadMonthsNow(months, more); } finally {
+    loading = false; fetchedAt = Date.now();
+    if (data === mine) { $('export-csv').disabled = false; $('export-csv').hidden = !mine.loaded.length; }
+  }
 }
 
 async function refreshRecent() {
@@ -243,6 +252,14 @@ async function loadCredits(again = false) {
   if (!again && creditsFrom != null && creditsFrom <= from) return;
   creditsFrom = from;
   await mine.loadCredits(from);
+  if (data === mine) redraw();
+}
+
+/** The published prices for the months wanted, beside them as the credits are: the rates are named, and
+ *  the export priced, once they land. */
+async function loadPrices() {
+  const mine = data;
+  await mine.loadPrices(monthsToLoad(monthsWanted).at(-1).start);
   if (data === mine) redraw();
 }
 
@@ -476,13 +493,24 @@ $('demo').addEventListener('click', async () => {
   await start(o, demoAccountInfo());
 });
 
+// everything held, as a file made here: nothing is sent (src/csv.js)
+$('export-csv').addEventListener('click', () => {
+  if (!data) return;
+  const url = URL.createObjectURL(new Blob([csvOf(data, vatFor(data.info.vat))], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = csvName(data);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+});
+
 $('forget').addEventListener('click', signOut);
 $('more').addEventListener('click', async () => {
   // the month just older than those shown, alone first: when Octopus has nothing there, it stops
   // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
   const next = monthsToLoad(monthsWanted + 1);
   monthsWanted += 12;
-  if (await loadMonths(next, true)) { loadCredits(); await loadMonths(monthsToLoad(monthsWanted), true); }
+  if (await loadMonths(next, true)) { loadCredits(); loadPrices(); await loadMonths(monthsToLoad(monthsWanted), true); }
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 // the heatmap fits its width (src/heatmap.js): draw it again when that changes, as a phone turns

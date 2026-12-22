@@ -104,6 +104,7 @@ export function mergeSplit(a, b) {
   if (!a || !b) return null;              // one half of the clocks-back hour unsplit: the slot is unsplit
   const out = {};
   for (const m of [a, b]) for (const [k, e] of Object.entries(m)) addTo(out, k, e.kwh, e.cost);
+  for (const [k, e] of Object.entries(out)) if (a[k]?.rate != null && a[k].rate === b[k]?.rate) e.rate = a[k].rate;
   return out;
 }
 
@@ -134,6 +135,7 @@ export function byDay(intervals) {
     prev.standingExc = prev.standingExc == null || iv.standingExc == null
       ? (prev.standingExc ?? iv.standingExc) : prev.standingExc + iv.standingExc;
     if (prev.offPeak !== iv.offPeak) prev.offPeak = null;
+    if (prev.rate !== iv.rate) delete prev.rate;           // two rates in one slot: its cost ÷ kWh
     prev.split = mergeSplit(prev.split, iv.split);
   }
   return days;

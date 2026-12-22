@@ -279,14 +279,15 @@ export class Kraken {
     return out;
   }
 
-  /** Agile's published unit rates, ex VAT, p/kWh. Public: no key or token is sent. Agile is
-   *  Octopus's, and only an Agile tariff asks (data.js). */
-  async publishedRates(productCode, tariffCode, fromKey, toKey) {
+  /** A tariff's published unit rates, ex VAT, p/kWh, each with the time it holds: [{ from, to, exc }].
+   *  `kind` is the price list ('standard-unit-rates', or a day / night / EV one, prices.js). Public: no
+   *  key or token is sent. Without `toKey`, to the last one published. */
+  async publishedRates(productCode, tariffCode, fromKey, toKey = null, kind = 'standard-unit-rates') {
     const REST = this.restUrl;
     const out = [];
     let url = `${REST}/products/${encodeURIComponent(productCode)}/electricity-tariffs/${encodeURIComponent(tariffCode)}`
-      + `/standard-unit-rates/?page_size=1500&period_from=${encodeURIComponent(new Date(midnight(fromKey)).toISOString())}`
-      + `&period_to=${encodeURIComponent(new Date(midnight(toKey)).toISOString())}`;
+      + `/${kind}/?page_size=1500&period_from=${encodeURIComponent(new Date(midnight(fromKey)).toISOString())}`
+      + (toKey ? `&period_to=${encodeURIComponent(new Date(midnight(toKey)).toISOString())}` : '');
     for (let page = 0; url && page < 20; page++) {
       await this._pace();
       const body = await this._slot(async () => {

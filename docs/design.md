@@ -355,15 +355,24 @@ The day chart's rate for each half-hour is what Octopus charged:
   carries off-peak (a dispatch), else off-peak inside IOG's 23:30–05:30 window, else peak; the
   rate is that side's own rate for the band that day, or the other side's. (Carrying the rate on
   left a house at the dispatch's off-peak rate until 23:30, found on a real account 25 Nov 2026.)
-- **Export rate:** a fixed export (its agreement's tariff a `StandardTariff` with a `unitRate`, not Agile) is
-  priced at that rate, kWh × rate, as EMT prices export: its half-hours, the bill's export credit, the day
-  headers and the rate line (`fixedExportRate`, `priceFixedExport` in `src/data.js`). Octopus's half-hourly
-  amounts fall short of it, by more on a day of small exports: a fixed 12p was drawn as 10.83p to 11.9p a
-  day (#85, 17 Dec 2026). The cache keeps Octopus's answer; the rate is applied when the half-hours are read.
-  Otherwise payment ÷ kWh, no VAT; when every payment is within half a penny of one rate × its kWh, the day is
-  drawn at that one rate.
-- Rejected: published rates for every account. They miss Intelligent's dispatch off-peak
-  half-hours, which only Octopus's labels carry.
+- **The rate itself** (`src/prices.js`, 22 Dec 2026; the user: every rate shown should be the one published or in
+  the agreement). Amount ÷ kWh is noise on a small half-hour: export amounts come in hundredths of a penny, so
+  0.001 kWh can read 10p. Two sources, and neither is enough alone:
+  - the **published prices** of the tariff, dated (public, no key; Agile's with each month, the others' once a
+    visit for the months shown). A fixed tariff's are what new customers get, not what was agreed;
+  - the **agreement's own rates**, which for a variable tariff are today's. Outgoing Octopus fell from 15p to
+    12p on 1 March 2026. 2026.12.8 priced every fixed or variable export at the agreement's `unitRate`, so export
+    before a price change was credited at the price after it.
+
+  Octopus's own amounts say which was charged. **Export** is priced at the rate, kWh × rate: for each day the
+  candidate nearest to what was paid, if within 15% (15p and 12p are 20% apart; the fixed 12p of #85 strayed 10%);
+  a day too small to tell goes with the nearest that could; where neither is near, Octopus's amounts stand.
+  **Import** keeps Octopus's amounts, which are the bill, and only the rate shown is named: the day's price that
+  the amount fits, at any hour (a dispatch is off-peak in the afternoon). An amount that fits no known price shows
+  as amount ÷ kWh, never as a price that was not charged. The cache keeps the supplier's answers; rates are
+  worked out when the half-hours are read.
+- Rejected: published rates alone, by the clock, for every account. They miss Intelligent's dispatch off-peak
+  half-hours, which only Octopus's labels and amounts carry.
 
 ### 5.6 Credits and Octopoints
 
@@ -398,6 +407,15 @@ the same sign-in: no new host.
   stop answering web pages, without notice, and the token (about an hour; never the key) goes to a second
   Octopus address. So: only that one query goes there, only for an Octopus sign-in, tried again once at most; if
   it fails the bill is unmoved and the credited day shows. The weekly schema check validates it too.
+
+### 5.7 Export data (CSV)
+
+A button beside the status line on every tab (`src/csv.js`, 22 Dec 2026): everything loaded, as one file made in
+the browser. Nothing is asked for or sent. One header and a `record` column: a row per half-hour (by instant, so
+the clocks-back hour is two), with import, export, gas, the rate, the House / EV split and VAT; then the
+agreements, credits, statements, Octoplus events and Octopoints. Export has both EMT-Lite's credit and the one the
+supplier gave. **Account and meter numbers are left out**, as the file is likely to be shared. Text a spreadsheet
+would run as a formula is made plain. It is off while months load, so a file is never half a load.
 
 ### 5.4 Rate limits
 

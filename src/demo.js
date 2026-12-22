@@ -34,7 +34,7 @@ export function demoAccountInfo(today = todayKey()) {
   const from = addMonths(y, m, 1, -14);
   const ag = (isExport) => [{ validFrom: `${from}T00:00:00+00:00`, validTo: null,
     tariff: { productCode: isExport ? 'DEMO-EXPORT' : 'DEMO-INTELLIGENT', tariffCode: 'DEMO', isExport, displayName: 'Demo',
-      ...(isExport ? { unitRate: EXPORT_P } : {}) } }];
+      ...(isExport ? { unitRate: EXPORT_P } : { __typename: 'DayNightTariff' }) } }];
   return {
     number: DEMO_NUMBER,
     import: { mpan: '2600000000001', agreements: ag(false), from },
@@ -161,6 +161,8 @@ export class DemoOctopus {
       if (k >= fromKey) out.push(k);
     }
   }
-  async publishedRates() { return []; }
+  async publishedRates(_p, _t, _from, _to, kind) {
+    return (kind === 'night-unit-rates' ? [OFF_PEAK_EXC] : kind === 'day-unit-rates' ? [PEAK_EXC] : []).map((exc) => ({ from: 0, to: Infinity, exc }));
+  }
 }
 

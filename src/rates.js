@@ -4,6 +4,13 @@ import { vatRate } from './vat.js';
 
 const MIN_KWH = 0.0005;   // below this, cost ÷ kWh is noise
 
+/** A half-hour's rate, p/kWh ex VAT: the one prices.js found for it, else its amount ÷ its kWh; null
+ *  where it has neither. */
+export function rateOf(iv) {
+  if (iv?.rate != null) return iv.rate;
+  return iv && iv.costExc != null && iv.kwh > MIN_KWH ? Math.abs(iv.costExc) / iv.kwh : null;
+}
+
 function median(xs) {
   const a = [...xs].sort((p, q) => p - q);
   return a.length ? a[Math.floor(a.length / 2)] : null;
@@ -14,7 +21,7 @@ function median(xs) {
  * `published`: Map<slot, p/kWh exc VAT> (Agile's public rates), or null.
  * Returns Map<slot, p/kWh inc VAT | null>.
  *
- *  1. kWh and a cost: costExc ÷ kWh.
+ *  1. kWh and a cost: the rate it was charged at (prices.js), or costExc ÷ kWh where none is known.
  *  2. Otherwise a published rate for the slot (Agile).
  *  3. Otherwise the day's charged rate for the same Octopus band. A half-hour with no band (no
  *     import, so nothing carried a charge) takes:
@@ -32,7 +39,7 @@ export function rateLine(dayKey, day, slots, published = null, vat = vatRate, of
   for (const slot of slots) {
     const iv = day?.get(slot);
     if (iv && iv.costExc != null && iv.kwh > MIN_KWH) {
-      const r = iv.costExc / iv.kwh;
+      const r = rateOf(iv);
       out.set(slot, r * v);
       byBand.all.push(r);
       if (iv.offPeak === true || iv.offPeak === false) byBand[iv.offPeak].push(r);
@@ -117,8 +124,9 @@ export function sideRateLine(dayKey, day, slots, side, vat = vatRate) {
       for (const band of ['off', 'peak', 'other']) {
         const e = sp[`${sd}:${band}`];
         if (e && e.kwh > MIN_KWH) {
-          byBand[sd][band].push(e.cost / e.kwh);
-          k += e.kwh; c += e.cost;
+          const r = e.rate ?? e.cost / e.kwh;
+          byBand[sd][band].push(r);
+          k += e.kwh; c += r * e.kwh;
           if (band === 'off') offInSlot.add(s);
         }
       }
@@ -137,24 +145,25 @@ export function sideRateLine(dayKey, day, slots, side, vat = vatRate) {
   return solid(out, slots);
 }
 
-/** The export rate each half-hour, p/kWh (export payments carry no VAT): payment ÷ kWh. A day
- *  paid at one rate (each payment within 0.5p of it) fills every half-hour; a varying rate carries on
- *  between readings. */
-export function exportRateLine(day, slots) {
+/** The export rate each half-hour, p/kWh (export payments carry no VAT): the rate it was priced at
+ *  (prices.js), and for a half-hour that exported nothing Agile Outgoing's `published` one. With no rate
+ *  known, payment ÷ kWh, where a day paid at one rate (each payment within 0.5p of it) is that rate. A
+ *  half-hour still without one takes the one before it. */
+export function exportRateLine(day, slots, published = null) {
   const raw = new Map();
+  let known = false;
   for (const s of slots) {
     const iv = day?.get(s);
-    if (iv && iv.costExc != null && iv.kwh > MIN_KWH) raw.set(s, Math.abs(iv.costExc) / iv.kwh);
+    const r = iv?.rate ?? published?.get(s) ?? rateOf(iv);
+    if (r != null) raw.set(s, r);
+    if (iv?.rate != null) known = true;
   }
-  // A fixed export arrives here already priced at its rate (data.js priceFixedExport), so is flat.
-  // Otherwise Octopus rounds each half-hour's AMOUNT, so a flat rate looks uneven on small exports. If every
-  // half-hour's payment is within half a penny of one rate × its kWh, the day is that rate.
-  let kwh = 0, pay = 0;
-  for (const s of raw.keys()) { const iv = day.get(s); kwh += iv.kwh; pay += Math.abs(iv.costExc); }
+  if (known) return solid(raw, slots);
+  const paid = slots.map((s) => day?.get(s)).filter((iv) => iv && iv.costExc != null && iv.kwh > MIN_KWH);
+  const kwh = paid.reduce((t, iv) => t + iv.kwh, 0);
   if (kwh > MIN_KWH) {
-    const r = pay / kwh;
-    const flat = [...raw.keys()].every((s) => { const iv = day.get(s); return Math.abs(Math.abs(iv.costExc) - r * iv.kwh) <= 0.5; });
-    if (flat) return new Map(slots.map((s) => [s, r]));
+    const r = paid.reduce((t, iv) => t + Math.abs(iv.costExc), 0) / kwh;
+    if (paid.every((iv) => Math.abs(Math.abs(iv.costExc) - r * iv.kwh) <= 0.5)) return new Map(slots.map((s) => [s, r]));
   }
   return solid(raw, slots);
 }
