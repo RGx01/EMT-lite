@@ -21,6 +21,9 @@ can be explained.
   figure changes.
 - **Export data (CSV)** is in the bar that stays on screen as you scroll, next to Show Data on the bills. It appears
   once everything has loaded.
+- **The day chart's price axis starts at zero at the bottom**, so a day with a lot of export no longer squeezes the
+  prices into the top. On a day with a negative price (Agile), the price and kWh axes share a zero, and the negative
+  price is drawn below it: on a day with no export it was cut off.
 
 ## [2026.12.9] — 2026-12-22
 

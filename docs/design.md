@@ -355,6 +355,9 @@ The day chart's rate for each half-hour is what Octopus charged:
   carries off-peak (a dispatch), else off-peak inside IOG's 23:30–05:30 window, else peak; the
   rate is that side's own rate for the band that day, or the other side's. (Carrying the rate on
   left a house at the dispatch's off-peak rate until 23:30, found on a real account 25 Nov 2026.)
+- **The price axis** (`dayAxes`, 22 Dec 2026, #85) has its zero at the bottom, whatever the export below the kWh zero.
+  Only a day with a negative price shares one zero between the axes, as every day did before (EMT's rule): there a
+  price below zero must read as below it, and is given room, with export or without. No setting: the day decides.
 - **The rate itself** (`src/prices.js`, 22 Dec 2026; the user: every rate shown should be the one published or in
   the agreement). Amount ÷ kWh is noise on a small half-hour: export amounts come in hundredths of a penny, so
   0.001 kWh can read 10p. Two sources, and neither is enough alone:

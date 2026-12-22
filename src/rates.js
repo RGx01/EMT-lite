@@ -14,6 +14,12 @@ export function rateOf(iv) {
 /** Used, with no cost yet. */
 export const awaiting = (iv) => Boolean(iv && iv.costExc == null && iv.kwh > MIN_KWH);
 
+/** As rateOf, for import: a negative cost is a negative price (Agile), where export's sign says nothing. */
+export function importRateOf(iv) {
+  const r = rateOf(iv);
+  return r != null && iv.rate == null && iv.costExc < 0 ? -r : r;
+}
+
 function median(xs) {
   const a = [...xs].sort((p, q) => p - q);
   return a.length ? a[Math.floor(a.length / 2)] : null;
@@ -42,7 +48,7 @@ export function rateLine(dayKey, day, slots, published = null, vat = vatRate, of
   for (const slot of slots) {
     const iv = day?.get(slot);
     if (iv && iv.costExc != null && iv.kwh > MIN_KWH) {
-      const r = rateOf(iv);
+      const r = importRateOf(iv);
       out.set(slot, r * v);
       byBand.all.push(r);
       if (iv.offPeak === true || iv.offPeak === false) byBand[iv.offPeak].push(r);
@@ -61,6 +67,28 @@ export function rateLine(dayKey, day, slots, published = null, vat = vatRate, of
     out.set(slot, r == null ? null : r * v);
   }
   return out;
+}
+
+/**
+ * The day chart's two axes, from the bars' lowest and highest kWh (`kLow` ≤ 0, export) and the rates drawn:
+ * { kMin, kMax, rMin, rMax, rLow, rStep }, `rLow` the lowest rate worth a label, `rStep` p between labels:
+ * few enough that none is skipped, so 0 always has one.
+ *   - No negative rate: the rate axis has its own zero, at the bottom, so export does not squeeze it.
+ *   - A negative rate (Agile): one zero for both, with room below it for the export and the rate alike, as a
+ *     rate below zero must not sit level with a bar above it.
+ */
+export function dayAxes(kLow, kHigh, rates) {
+  const up = (v, step) => Math.max(step, Math.ceil((v - 1e-9) / step) * step);
+  const known = rates.filter((r) => r != null);
+  const low = Math.min(0, ...known);
+  const stepOf = (span) => [5, 10, 20, 50, 100].find((s) => span / s <= 7) ?? 200;
+  const kMax = up(kHigh * 1.05, 0.5), rMax = up(Math.max(1, ...known) * 1.05, 5);
+  let kMin = kLow < 0 ? -up(-kLow * 1.05, 0.5) : 0;
+  if (!(low < -1e-6)) return { kMin, kMax, rMin: 0, rMax, rLow: 0, rStep: stepOf(rMax) };
+  const rLow = -up(-low * 1.05, 5);
+  kMin = Math.min(kMin, -up((-rLow / rMax) * kMax, 0.5));
+  const rMin = rMax * (kMin / kMax);
+  return { kMin, kMax, rMin, rMax, rLow, rStep: stepOf(rMax - rMin) };
 }
 
 /** The half-hours of a day Octopus has the kWh for but not the cost yet: costs still arriving. */
@@ -182,7 +210,7 @@ export function tableRates(dayKey, day, eday, slots, { known = null, knownExp = 
   const imp = new Map(), exp = new Map();
   for (const s of slots) {
     const iv = day?.get(s);
-    const charged = iv && iv.costExc != null && iv.kwh > MIN_KWH ? rateOf(iv) : null;
+    const charged = iv && iv.costExc != null && iv.kwh > MIN_KWH ? importRateOf(iv) : null;
     imp.set(s, charged != null ? charged * v : line.get(s) ?? null);
     exp.set(s, awaiting(eday?.get(s)) ? null : rateOf(eday?.get(s)) ?? knownExp?.get(s) ?? null);
   }

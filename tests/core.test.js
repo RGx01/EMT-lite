@@ -2256,3 +2256,27 @@ describe('the rate where nothing was used (#85)', () => {
     expect(rows.map((r) => r.export_rate_p_per_kwh)).toEqual(Array(48).fill(12));
   });
 });
+
+import { dayAxes } from '../src/rates.js';
+
+describe('the day chart\u2019s price axis', () => {
+  it('starts at zero at the bottom, however much was exported', () => {
+    expect(dayAxes(-0.68, 0.45, [29.04, 12.18, 12, null])).toEqual({ kMin: -1, kMax: 0.5, rMin: 0, rMax: 35, rLow: 0, rStep: 5 });
+    expect(dayAxes(0, 1, [95]).rStep).toBe(20);
+    expect(dayAxes(0, 0, [])).toMatchObject({ kMin: 0, kMax: 0.5, rMin: 0, rMax: 5 });
+  });
+  it('a negative import price keeps its sign where no published price names it', () => {
+    const day = new Map([[0, { kwh: 1, costExc: -4 }], [1, { kwh: 1, costExc: 20 }]]);
+    expect([...rateLine('2026-12-10', day, [0, 1], null, () => 0).values()]).toEqual([-4, 20]);
+    expect(tableRates('2026-12-10', day, null, [0, 1], { vat: () => 0 }).imp.get(0)).toBe(-4);
+  });
+  it('shares the kWh zero on a day with a negative price, with room for it with export or without', () => {
+    for (const [kLow, kHigh, rates] of [[0, 1.2, [20, -4]], [-0.3, 1.2, [20, -18]], [-3, 0.4, [20, -1]], [0, 0, [-2, -9]]]) {
+      const a = dayAxes(kLow, kHigh, rates);
+      expect(a.rMin).toBeLessThanOrEqual(Math.min(...rates));                     // not cut off
+      expect(a.kMin).toBeLessThanOrEqual(kLow);
+      expect(a.rMin / a.rMax).toBeCloseTo(a.kMin / a.kMax, 9);                    // one zero
+      expect(a.rLow).toBeLessThanOrEqual(Math.min(...rates));                     // and labelled
+    }
+  });
+});

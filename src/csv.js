@@ -7,7 +7,7 @@
 // out: a file gets passed around.
 
 import { dayKeyOf, isoLocal, HALF_HOUR } from './time.js';
-import { rateOf, awaiting } from './rates.js';
+import { rateOf, importRateOf, awaiting } from './rates.js';
 import { supplierOf } from './suppliers.js';
 
 export const COLUMNS = ['record', 'date', 'start_local', 'end_local', 'start_utc',
@@ -57,7 +57,7 @@ export function rowsOf(data, vat) {
     const { imp, exp, raw, gas } = at.get(ms), day = dayKeyOf(ms), v = vat(day);
     const row = { record: 'half-hour', date: day, start_local: local(ms), end_local: local(ms + HALF_HOUR), start_utc: utc(ms) };
     if (imp) {
-      const ag = agreement('import', ms), r = rateOf(imp) ?? data.published.get(ms) ?? data.impRateAt?.(ms) ?? null;
+      const ag = agreement('import', ms), r = importRateOf(imp) ?? data.published.get(ms) ?? data.impRateAt?.(ms) ?? null;
       Object.assign(row, { import_supplier: supplier(ag?.src ?? data.info.import?.src), import_tariff: ag?.tariff?.tariffCode, import_kwh: imp.kwh,
         import_band: imp.offPeak === true ? 'off-peak' : imp.offPeak === false ? 'peak' : null,
         import_rate_p_per_kwh_exc_vat: r, vat_percent: v * 100, import_rate_p_per_kwh_inc_vat: r == null ? null : r * (1 + v),
