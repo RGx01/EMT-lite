@@ -39,9 +39,12 @@ test('the demo runs with no CSP violation, no error, and no request to another h
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await expect(page.locator('#status')).toContainText('Up to date', { timeout: 30_000 });
   await expect(page.locator('.bill-card')).toBeVisible();
+  // Export data rides in the bar of whichever view is open, once everything is in
+  await expect(page.locator('.bills-head #export-csv')).toBeVisible();
   await page.locator('.day canvas').first().scrollIntoViewIfNeeded();
   await page.getByRole('button', { name: 'Electric Heatmap' }).click();
   await expect(page.locator('.hm-month canvas').first()).toBeVisible();
+  await expect(page.locator('.hm-head #export-csv')).toBeVisible();
   await page.locator('.hm-month canvas').first().hover();
   // the demo has a gas meter: its heatmap too
   await page.getByRole('button', { name: 'Gas Heatmap' }).click();

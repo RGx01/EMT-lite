@@ -52,8 +52,23 @@ function setTab(t) {
   const heat = t === 'heatmap' || t === 'gas';
   $('view-heatmap').hidden = !heat;   // both heatmaps draw in one place
   // on a heatmap the status line rides in the sticky header with the legend
-  if (heat) $('hm-head').prepend($('status-row')); else $('account-pick').before($('status-row'));
+  if (heat) { $('hm-head').prepend($('status-row')); $('status-row').append(exportBtn); } else $('account-pick').before($('status-row'));
   redraw();
+}
+
+// Export data (CSV) rides in the bar that stays on screen: the bills' (bills.js puts it there on each
+// draw) or a heatmap's. It shows only when nothing is still coming, so a file is never half a load:
+// the months, and the credits and prices that load beside them.
+const exportBtn = $('export-csv');
+let coming = new Set();
+function showExport() { exportBtn.classList.toggle('waiting', coming.size > 0 || !data?.loaded.length); }
+function awaited(p) {
+  const mine = coming;
+  const done = () => { mine.delete(p); if (mine === coming) showExport(); };
+  mine.add(p);
+  showExport();
+  p.then(done, done);
+  return p;
 }
 
 let pending = false;
@@ -124,7 +139,8 @@ function resetPage() {
   accounts = []; held = [];
   notice('');
   $('add-supplier').hidden = true;
-  $('export-csv').hidden = true;
+  coming = new Set();
+  showExport();
   $('key').value = '';
   $('app').hidden = true;
   $('tabs').hidden = true;
@@ -186,6 +202,7 @@ async function start(o, info) {
     notice(`No electricity on ${sup()}. If another supplier has it, use “Add a supplier” to see your bills.`);
   } else if (!info.gas && tab === 'gas') setTab('bills');
   bills = new BillsView($('view-bills'), data, {
+    exportBtn,
     // A day the user chooses holds for this visit, and is remembered with the account when the
     // browser is remembering it (design §4.4).
     onBillingDay: (day) => {
@@ -197,9 +214,10 @@ async function start(o, info) {
     },
   });
   creditsFrom = null;
-  loadCredits();
-  loadPrices();
-  await loadMonths(monthsToLoad(monthsWanted));
+  coming = new Set();
+  awaited(loadCredits());
+  awaited(loadPrices());
+  await awaited(loadMonths(monthsToLoad(monthsWanted)));
 }
 
 // Months load MONTHS_AT_ONCE at a time, newest first. The calls are the same ones, so the
@@ -212,12 +230,9 @@ const REFRESH_AFTER_MS = 3600000;
 let fetchedAt = 0, loading = false;
 
 async function loadMonths(months, more = false) {
-  const mine = data;
   loading = true;
-  $('export-csv').disabled = true;            // half a load is not everything held
   try { return await loadMonthsNow(months, more); } finally {
     loading = false; fetchedAt = Date.now();
-    if (data === mine) { $('export-csv').disabled = false; $('export-csv').hidden = !mine.loaded.length; }
   }
 }
 
@@ -494,7 +509,7 @@ $('demo').addEventListener('click', async () => {
 });
 
 // everything held, as a file made here: nothing is sent (src/csv.js)
-$('export-csv').addEventListener('click', () => {
+exportBtn.addEventListener('click', () => {
   if (!data) return;
   const url = URL.createObjectURL(new Blob([csvOf(data, vatFor(data.info.vat))], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
@@ -510,7 +525,7 @@ $('more').addEventListener('click', async () => {
   // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
   const next = monthsToLoad(monthsWanted + 1);
   monthsWanted += 12;
-  if (await loadMonths(next, true)) { loadCredits(); loadPrices(); await loadMonths(monthsToLoad(monthsWanted), true); }
+  if (await awaited(loadMonths(next, true))) { awaited(loadCredits()); awaited(loadPrices()); await awaited(loadMonths(monthsToLoad(monthsWanted), true)); }
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 // the heatmap fits its width (src/heatmap.js): draw it again when that changes, as a phone turns

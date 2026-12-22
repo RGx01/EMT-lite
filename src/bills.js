@@ -8,7 +8,7 @@ import {
 import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
-import { rateLine, rateOf, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost } from './rates.js';
+import { rateLine, tableRates, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost, dayAxes } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
 import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
 import { isDark } from './theme.js';
@@ -240,7 +240,7 @@ function el(tag, cls, text) {
 }
 
 export class BillsView {
-  constructor(root, data, { onBillingDay }) {
+  constructor(root, data, { onBillingDay, exportBtn = null }) {
     this.root = root;
     this.data = data;
     this.vat = vatFor(data.info.vat);   // dayKey → VAT rate: the calendar, or a business account's rate
@@ -253,6 +253,7 @@ export class BillsView {
       agileExport: agileOn(data.info.export?.agreements),
     };
     this.onBillingDay = onBillingDay;
+    this.exportBtn = exportBtn;  // Export data (CSV), the page's one button: main.js shows it
     this.mode = data.info.billing ? 'bill' : 'month';
     this.sel = null;
     this.prompt = null;          // the billing-day form, while open: { value, focus }
@@ -336,7 +337,9 @@ export class BillsView {
       dataBtn.classList.toggle('active', this.showData);
       for (const box of this.root.querySelectorAll('.day')) this.toggleTable(box, this.showData);
     });
-    row.append(dataBtn);
+    const tools = el('div', 'bills-tools');
+    tools.append(dataBtn, ...(this.exportBtn ? [this.exportBtn] : []));
+    row.append(tools);
 
     // The bill strip: once the bill has scrolled away, one line in the header with Show Bill
     const strip = el('div', 'bill-strip');
@@ -429,14 +432,16 @@ export class BillsView {
       return [k2, c * v];
     };
     const f = (x, dp) => (x == null ? '—' : x.toFixed(dp));
+    const rates = tableRates(k, day, eday, slots, { known: this.data.publishedFor(k), knownExp: eday ? this.data.publishedFor(k, 'export') : null,
+      offWindow: offWindowOf(this.data.tariffOn(k)), vat: this.vat });
     for (const s of slots) {
       const iv = day?.get(s), ev = eday?.get(s);
       const cost = iv?.costExc != null ? iv.costExc * v : null;
-      const cells = [fmtSlot(s), iv ? iv.kwh : null, cost != null && iv.kwh > 0.0005 ? rateOf(iv) * v : null, cost != null ? cost / 100 : null];
+      const cells = [fmtSlot(s), iv ? iv.kwh : null, rates.imp.get(s), cost != null ? cost / 100 : null];
       if (split) { const [hk, hc] = side(iv, 'home'), [ek, ec] = side(iv, 'ev'); cells.push(hk, hc != null ? hc / 100 : null, ek, ec != null ? ec / 100 : null); }
       if (eday) {
         const pay = ev?.costExc != null ? Math.abs(ev.costExc) : null;
-        cells.push(ev ? ev.kwh : null, pay != null && ev.kwh > 0.0005 ? rateOf(ev) : null, pay != null ? pay / 100 : null);
+        cells.push(ev ? ev.kwh : null, rates.exp.get(s), pay != null ? pay / 100 : null);
       }
       const tr = el('tr');
       cells.forEach((c, i) => {
@@ -695,19 +700,13 @@ export class BillsView {
       if (slots.some((s) => er.get(s) != null)) datasets.push(line('Export rate p/kWh', dark ? PALETTE.exportRate : '#00684C', er));
     }
     for (const d of datasets) if (d.type === 'bar' && d.data.every((v) => v == null)) d.hidden = true;
-    // The rate axis shares the kWh axis's zero (EMT's _alignY2): with export below zero, the rate
-    // axis reaches below zero by the same proportion, and its negative ticks are not labelled.
-    let kMin = 0, kMax = 0;
+    let kLow = 0, kHigh = 0;
     slots.forEach((_, i) => {
       let pos = 0, neg = 0;
       for (const d of datasets) if (d.type === 'bar' && !d.hidden) { const v = d.data[i] || 0; if (v > 0) pos += v; else neg += v; }
-      kMax = Math.max(kMax, pos); kMin = Math.min(kMin, neg);
+      kHigh = Math.max(kHigh, pos); kLow = Math.min(kLow, neg);
     });
-    const up = (v, step) => Math.max(step, Math.ceil((v - 1e-9) / step) * step);
-    const rMax = up(Math.max(1, ...datasets.filter((d) => d.type === 'line').flatMap((d) => d.data.filter((v) => v != null))) * 1.05, 5);
-    kMax = up(kMax * 1.05, 0.5);
-    kMin = kMin < 0 ? -up(-kMin * 1.05, 0.5) : 0;
-    const rMin = rMax * (kMin / kMax);
+    const { kMin, kMax, rMin, rMax, rLow, rStep } = dayAxes(kLow, kHigh, datasets.filter((d) => d.type === 'line').flatMap((d) => d.data));
 
     const chart = new Chart(box.querySelector('canvas'), {
       data: { labels: slots.map(fmtSlot), datasets: datasets.filter((d) => !(d.type === 'bar' && d.hidden)) },
@@ -719,7 +718,7 @@ export class BillsView {
           kwh: { position: 'left', stacked: true, min: kMin, max: kMax,
             title: { display: true, text: 'kWh', color: text }, ticks: { color: text, stepSize: 0.5 }, grid: { color: grid } },
           rate: { position: 'right', min: rMin, max: rMax, title: { display: true, text: 'p/kWh', color: text },
-            ticks: { color: text, stepSize: 5, callback: (v) => (v < 0 || Math.abs(v % 5) > 1e-6 ? '' : v) }, grid: { display: false } },
+            ticks: { color: text, stepSize: rStep, autoSkip: false, callback: (v) => (v < rLow - 1e-6 || Math.abs(v % rStep) > 1e-6 ? '' : v) }, grid: { display: false } },
         },
         plugins: {
           // A rate's key is a line and a bar's a block, the same in the legend and the hover

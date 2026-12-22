@@ -2156,3 +2156,127 @@ describe('the CSV export', () => {
     expect([cell(null), cell(-0.5), cell('-x'), cell(0.1 + 0.2)]).toEqual(['', '-0.5', "'-x", '0.3']);
   });
 });
+
+import { clockRates } from '../src/prices.js';
+import { tableRates } from '../src/rates.js';
+
+describe('the rate where nothing was used (#85)', () => {
+  const H = 1800000, noVat = () => 0;
+  const ag = (tariff) => ({ validFrom: '2026-01-01T00:00:00Z', validTo: null, tariff });
+  const e7 = ag({ __typename: 'DayNightTariff', productCode: 'FIX', tariffCode: 'E-2R-FIX-C', preVatDayRate: 28, preVatNightRate: 11 });
+  const e7List = [{ from: 0, to: Infinity, exc: 28 }, { from: 0, to: Infinity, exc: 11 }];   // no hours in it
+  // Economy 7: 00:30-07:30 GMT all year. `idle(utcSlot, day)`: nothing imported
+  const days = (keys, idle) => keys.flatMap((k) => Array.from({ length: 48 }, (_, i) => {
+    const start = midnight(k) + i * H, u = (start % 86400000) / H, off = u >= 1 && u < 15;
+    return idle(u, k) ? { start, kwh: 0, costExc: 0, offPeak: null } : { start, kwh: 0.2, costExc: 0.2 * (off ? 11 : 28), offPeak: off };
+  }));
+  const keys = ['2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'];
+  const at = (k, h) => midnight(k) + h * 3600000;
+
+  it('Economy 7: back at the day rate as the night ends, though nothing was used', () => {
+    const imp = rateImport(days(keys, (u, k) => k === '2026-10-24' && u >= 15 && u < 17), [e7], () => e7List);
+    const rate = clockRates(imp, [e7], () => e7List);
+    expect(rate(at('2026-10-24', 8))).toBe(11);          // 08:00 BST is 07:00 GMT
+    expect(rate(at('2026-10-24', 8.5))).toBe(28);        // the reporter's: the line stayed at the night rate
+    expect(rate(at('2026-10-24', 9))).toBe(28);
+    expect(rate(at('2026-10-27', 7.5))).toBe(28);        // after the clocks change the night ends at 07:30
+    const day = byDay(imp).get('2026-10-24'), slots = Array.from({ length: 48 }, (_, i) => i);
+    const known = new Map(slots.map((s) => [s, rate(at('2026-10-24', s / 2))]));
+    const line = solid(rateLine('2026-10-24', day, slots, known, noVat), slots);
+    expect([line.get(16), line.get(17), line.get(18)]).toEqual([11, 28, 28]);
+    expect(tableRates('2026-10-24', day, null, slots, { known, vat: noVat }).imp.get(18)).toBe(28);
+  });
+  it('Economy 7: at the night rate as the night begins, though nothing was used', () => {
+    const imp = rateImport(days(keys, (u, k) => k === '2026-10-24' && u >= 0 && u < 3), [e7], () => e7List);
+    const rate = clockRates(imp, [e7], () => e7List), slots = Array.from({ length: 48 }, (_, i) => i);
+    const known = new Map(slots.map((s) => [s, rate(at('2026-10-24', s / 2))]));
+    const day = byDay(imp).get('2026-10-24');
+    const line = solid(rateLine('2026-10-24', day, slots, known, noVat), slots);
+    expect([2, 3, 4].map((s) => line.get(s))).toEqual([28, 11, 11]);   // 01:00, 01:30, 02:00 BST
+    const old = solid(rateLine('2026-10-24', day, slots, null, noVat), slots);
+    expect(old.get(3)).toBe(28);                                       // without it, the day rate ran on
+  });
+  it('Economy 7: a half-hour never used takes the band both sides of it, and one band alone says nothing', () => {
+    const never = rateImport(days(keys, (u) => u === 20), [e7], () => e7List);
+    expect(clockRates(never, [e7], () => e7List)(at('2026-10-27', 10))).toBe(28);
+    const nights = rateImport(days(keys, (u) => u < 1 || u >= 15), [e7], () => e7List);
+    expect(clockRates(nights, [e7], () => e7List)(at('2026-10-27', 12))).toBeNull();
+  });
+  it('IOG-SMB: evenings a car often charged are not off-peak hours on a day with no readings yet', () => {
+    const iog = ag({ __typename: 'FourRateEvTariff', productCode: 'IOG-SMB-VAR-26-11-04', tariffCode: 'E-1R-IOG-SMB-VAR-26-11-04-C',
+      preVatDayRate: 29, preVatNightRate: 5, preVatEvDevicePeakRate: 29, preVatEvDeviceOffPeakRate: 5 });
+    const list = [29, 5, 29, 5].map((exc) => ({ from: 0, to: Infinity, exc }));
+    const past = Array.from({ length: 10 }, (_, i) => `2026-12-${String(12 + i)}`);
+    // dispatched 21:30-22:30 and 05:30 on 8 days of 10
+    const ivs = past.flatMap((k, d) => Array.from({ length: 48 }, (_, s) => {
+      const off = s >= 47 || s <= 10 || (d < 8 && [43, 44, 11].includes(s));
+      return { start: midnight(k) + s * H, kwh: 0.2, costExc: 0.2 * (off ? 5 : 29), offPeak: off };
+    }));
+    const rate = clockRates(rateImport(ivs, [iog], () => list), [iog], () => list);
+    const today = Array.from({ length: 48 }, (_, s) => rate(at('2026-12-22', s / 2)));
+    expect(today).toEqual(Array.from({ length: 48 }, (_, s) => (s >= 47 || s <= 10 ? 5 : 29)));
+  });
+  it('a half-hour off-peak on some days and not others is not the tariff\u2019s off-peak hours', () => {
+    const mixed = days(keys, () => false).map((iv, i) => ((iv.start % 86400000) / H === 40 && i < 192 ? { ...iv, costExc: 0.2 * 11, offPeak: true } : iv));
+    expect(clockRates(rateImport(mixed, [e7], () => e7List), [e7], () => e7List)(at('2026-10-27', 20))).toBe(28);
+  });
+  it('a tariff published with its hours: a variable one\u2019s price, a fixed one\u2019s agreed rate', () => {
+    const go = (value) => ag({ __typename: 'HalfHourlyTariff', productCode: 'GO', tariffCode: 'GO', unitRates: value.map((preVatValue) => ({ preVatValue })) });
+    const t = (h) => at('2026-12-10', h);
+    const list = [{ from: t(-18.5), to: t(0.5), exc: 34 }, { from: t(0.5), to: t(5.5), exc: 9 }, { from: t(5.5), to: t(24.5), exc: 34 }];
+    const use = (r) => [{ start: t(12), kwh: 1, costExc: r, offPeak: false }];
+    for (const [paid, own, want] of [[34, [36, 10], [9, 34]], [30, [30, 8], [8, 30]]]) {
+      const a = go(own), rate = clockRates(rateImport(use(paid), [a], () => list), [a], () => list);
+      expect([rate(t(3)), rate(t(7))]).toEqual(want);
+    }
+  });
+  it('the table shows export\u2019s rate too, and import\u2019s before its cost is in', () => {
+    const day = new Map([[0, { kwh: 0.3, costExc: null }], [1, { kwh: 0, costExc: 0 }]]);
+    const eday = new Map([[0, { kwh: 0, costExc: 0, rate: 12 }], [1, { kwh: 0.4, costExc: 4.8, rate: 12 }]]);
+    const got = tableRates('2026-12-10', day, eday, [0, 1, 2], { known: new Map([[0, 28], [1, 28], [2, 28]]), vat: noVat });
+    expect([...got.imp.values()]).toEqual([28, 28, 28]);
+    expect([...got.exp.values()]).toEqual([12, 12, 12]);
+  });
+  it('the exported CSV has both rates on every half-hour, used or not, and where a reading is missing', () => {
+    const start = (s) => at('2026-10-24', s / 2);
+    const out = ag({ __typename: 'StandardTariff', productCode: 'OUT-FIX', tariffCode: 'OUT', unitRate: 12 });
+    const imp = days(keys, (u, k) => k === '2026-10-24' && u >= 15 && u < 18).filter((iv) => iv.start !== start(30));
+    const exp = keys.flatMap((k) => Array.from({ length: 48 }, (_, s) => ({ start: midnight(k) + s * H, kwh: s >= 16 && s < 32 ? 0.4 : 0, costExc: s >= 16 && s < 32 ? 4.8 : 0 })))
+      .filter((iv) => iv.start !== start(40));
+    const info = { supplier: 'octopus', import: { agreements: [e7] }, export: { agreements: [out] }, gas: null };
+    const d = new AccountData({}, info, null);
+    d.pricesOf = (a) => (a === e7 ? e7List : []);
+    imp.find((iv) => iv.start === start(44)).costExc = null;     // used, its cost still to come
+    d.imp = imp; d.exp = exp;
+    d._rebuild();
+    const rows = rowsOf(d, noVat).filter((r) => r.record === 'half-hour' && r.date === '2026-10-24');
+    expect(rows).toHaveLength(48);
+    expect([16, 17, 18, 19].map((s) => rows[s].import_rate_p_per_kwh_exc_vat)).toEqual([11, 28, 28, 28]);
+    expect(rows.filter((r) => r.import_rate_p_per_kwh_exc_vat == null)).toEqual([]);
+    expect(rows.map((r) => r.export_rate_p_per_kwh)).toEqual(Array(48).fill(12));
+  });
+});
+
+import { dayAxes } from '../src/rates.js';
+
+describe('the day chart\u2019s price axis', () => {
+  it('starts at zero at the bottom, however much was exported', () => {
+    expect(dayAxes(-0.68, 0.45, [29.04, 12.18, 12, null])).toEqual({ kMin: -1, kMax: 0.5, rMin: 0, rMax: 35, rLow: 0, rStep: 5 });
+    expect(dayAxes(0, 1, [95]).rStep).toBe(20);
+    expect(dayAxes(0, 0, [])).toMatchObject({ kMin: 0, kMax: 0.5, rMin: 0, rMax: 5 });
+  });
+  it('a negative import price keeps its sign where no published price names it', () => {
+    const day = new Map([[0, { kwh: 1, costExc: -4 }], [1, { kwh: 1, costExc: 20 }]]);
+    expect([...rateLine('2026-12-10', day, [0, 1], null, () => 0).values()]).toEqual([-4, 20]);
+    expect(tableRates('2026-12-10', day, null, [0, 1], { vat: () => 0 }).imp.get(0)).toBe(-4);
+  });
+  it('shares the kWh zero on a day with a negative price, with room for it with export or without', () => {
+    for (const [kLow, kHigh, rates] of [[0, 1.2, [20, -4]], [-0.3, 1.2, [20, -18]], [-3, 0.4, [20, -1]], [0, 0, [-2, -9]]]) {
+      const a = dayAxes(kLow, kHigh, rates);
+      expect(a.rMin).toBeLessThanOrEqual(Math.min(...rates));                     // not cut off
+      expect(a.kMin).toBeLessThanOrEqual(kLow);
+      expect(a.rMin / a.rMax).toBeCloseTo(a.kMin / a.kMax, 9);                    // one zero
+      expect(a.rLow).toBeLessThanOrEqual(Math.min(...rates));                     // and labelled
+    }
+  });
+});

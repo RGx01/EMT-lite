@@ -9,7 +9,8 @@
 // Export is PRICED at the rate (its amounts are rounded). Import keeps Octopus's amounts, which are the
 // bill, and only its rate is named. Pence, ex VAT. Pure: no page, no network.
 
-import { dayKeyOf, midnight, addDays } from './time.js';
+import { dayKeyOf, midnight, addDays, slotOf } from './time.js';
+import { offWindowOf, inIogWindow } from './rates.js';
 
 export const isAgile = (tariff) => /AGILE/i.test(`${tariff?.productCode || ''} ${tariff?.tariffCode || ''}`);
 
@@ -143,4 +144,102 @@ export function rateImport(ivs, agreements, records = () => [], agileAt = () => 
     }
   }
   return ivs.map((iv) => done.get(iv) || iv);
+}
+
+/** The fixed off-peak hours of a tariff that also gives off-peak dispatches at any hour, or null. IOG-SMB is
+ *  the four-rate kind, its code without INTELLI (offWindowOf's test, which also estimates bills). */
+const dispatchWindow = (tariff) => offWindowOf(tariff)
+  ?? (tariff?.__typename === 'FourRateEvTariff' || /(^|-)IOG-/i.test(tariff?.productCode || '') ? inIogWindow : null);
+
+const HALF = 1800000, DAY = 86400000;
+const same = (a, b) => Math.abs(a - b) < 1e-4;
+const middle = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+const distinct = (xs) => [...new Set(xs)].sort((a, b) => a - b);
+
+/**
+ * The import rate at any time, whether or not anything was used: (ms) → p/kWh ex VAT, or null where it is
+ * not known. `rated` is rateImport's half-hours. In order:
+ *   1. Agile: the published price.
+ *   2. A tariff whose prices are published with their hours (Go, Cosy, Flux): the one in force. On a fixed
+ *      tariff those are new customers' prices, so the account's own charges say whether to take the
+ *      agreement's instead: the same place in order, cheapest to dearest.
+ *   3. Intelligent and GoElectric: their fixed off-peak hours, at that band's price on the nearest day. Never
+ *      learned as 4 is: a car often charged at 21:30 would make 21:30 look like off-peak hours.
+ *   4. Day and night prices published without their hours (Economy 7, whose hours differ by region and
+ *      meter, and mostly stay on GMT all year): the hours are read from the agreement's own half-hours,
+ *      by GMT or by local time, whichever they keep to; the price is that band's on the nearest day.
+ */
+export function clockRates(rated, agreements, records = () => [], agileAt = () => null) {
+  const byAg = new Map();
+  for (const g of groups(rated, agreements)) {
+    if (!g.ag) continue;
+    if (!byAg.has(g.ag)) byAg.set(g.ag, []);
+    byAg.get(g.ag).push(g);
+  }
+  const nearest = (list, ms) => list.reduce((b, x) => (!b || Math.abs(x.at - ms) < Math.abs(b.at - ms) ? x : b), null);
+  const charged = (iv) => (iv.costExc != null && iv.kwh > 0.0005 ? iv.rate ?? (iv.kwh > 0.05 ? iv.costExc / iv.kwh : null) : null);
+  const dayRates = (list, lo, hi) => distinct(list.filter((r) => r.from < hi && r.to > lo).map((r) => r.exc));
+
+  const about = new Map();
+  const learn = (ag) => {
+    if (about.has(ag)) return about.get(ag);
+    const list = records(ag), own = distinct(agreementRates(ag.tariff));
+    const told = [], bands = { true: [], false: [] };
+    const clocks = { gmt: new Map(), local: new Map() };
+    for (const g of byAg.get(ag) || []) {
+      const at = midnight(g.day), pub = dayRates(list, at, midnight(addDays(g.day, 1)));
+      const paid = { true: [], false: [] };
+      let p = 0, a = 0;
+      for (const iv of g.ivs) {
+        const r = charged(iv);
+        if (r == null) continue;
+        const inPub = pub.some((x) => same(x, r)), inOwn = own.some((x) => same(x, r));
+        if (inPub && !inOwn) p++; else if (inOwn && !inPub) a++;
+        if (iv.offPeak !== true && iv.offPeak !== false) continue;
+        paid[iv.offPeak].push(r);
+        for (const [name, slot] of [['gmt', (iv.start % DAY) / HALF], ['local', slotOf(iv.start)]]) {
+          const n = clocks[name].get(slot) || { true: 0, false: 0 };
+          n[iv.offPeak]++;
+          clocks[name].set(slot, n);
+        }
+      }
+      if (p !== a) told.push({ at, agreed: a > p });
+      for (const b of [true, false]) if (paid[b].length) bands[b].push({ at, rate: middle(paid[b]) });
+    }
+    const against = (m) => [...m.values()].reduce((t, n) => t + Math.min(n.true, n.false), 0);
+    const clock = against(clocks.gmt) < against(clocks.local) ? 'gmt' : 'local';
+    const out = { list, own, told, bands, clock, seen: clocks[clock] };
+    about.set(ag, out);
+    return out;
+  };
+
+  /** Off-peak at this slot of the learned clock? It takes nine half-hours in ten to say so: a slot that is
+   *  sometimes one and sometimes the other, or never seen, takes its neighbours' band if they agree. */
+  const bandAt = (seen, slot) => {
+    const of = (s) => { const n = seen.get(s); return !n || Math.max(n.true, n.false) < 0.9 * (n.true + n.false) ? null : n.true > n.false; };
+    const look = (step) => { for (let i = 1; i < 48; i++) { const b = of((slot + step * i + 48 * 48) % 48); if (b != null) return b; } return null; };
+    const here = of(slot);
+    if (here != null) return here;
+    const before = look(-1);
+    return before === look(1) ? before : null;
+  };
+
+  return (ms) => {
+    const ag = (agreements || []).find((a) => inForce(a, ms));
+    if (!ag) return null;
+    if (isAgile(ag.tariff)) return agileAt(ms);
+    const { list, own, told, bands, clock, seen } = learn(ag);
+    const now = distinct(list.filter((r) => r.from <= ms && ms < r.to).map((r) => r.exc));
+    if (now.length === 1 && priceKinds(ag.tariff).length === 1) {            // a day price alone is not the night's
+      const agreed = nearest(told, ms)?.agreed;
+      if (!agreed) return now[0];
+      const day = dayKeyOf(ms), pub = dayRates(list, midnight(day), midnight(addDays(day, 1)));
+      if (pub.length === own.length) return own[pub.indexOf(now[0])];
+    }
+    if (ag.tariff?.__typename === 'ThreeRateTariff') return null;             // two bands cannot tell three
+    const win = dispatchWindow(ag.tariff);
+    if (!win && (!bands.true.length || !bands.false.length)) return null;    // one band seen says nothing of the hours
+    const off = win ? win(slotOf(ms)) : bandAt(seen, clock === 'gmt' ? (ms % DAY) / HALF : slotOf(ms));
+    return off == null ? null : nearest(bands[off], ms)?.rate ?? null;
+  };
 }

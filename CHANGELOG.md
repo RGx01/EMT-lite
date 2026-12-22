@@ -11,6 +11,22 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.10] — 2026-12-22
+
+- **The rate is shown for every half-hour, used or not.** The data table under each day showed a dash where
+  nothing was imported or exported. It now shows the rate you would have paid, and so does the exported CSV.
+  Where the cost has not arrived yet it shows your tariff's rate for that time; on an Intelligent tariff a dispatch
+  can still make it off-peak, and the rate then changes when the cost arrives.
+- **Fixed: the chart's rate could change at the wrong time.** After a half-hour with no import, the line kept the
+  rate before it, so an off-peak rate ran on into the day. It now follows your tariff's hours: the published ones
+  (Go, Cosy, Flux), or for Economy 7, whose hours are not published, those your own half-hours show. No bill
+  figure changes.
+- **Export data (CSV)** is in the bar that stays on screen as you scroll, next to Show Data on the bills. It appears
+  once everything has loaded.
+- **The day chart's price axis starts at zero at the bottom**, so a day with a lot of export no longer squeezes the
+  prices into the top. On a day with a negative price (Agile), the price and kWh axes share a zero, and the negative
+  price is drawn below it: on a day with no export it was cut off.
+
 ## [2026.12.9] — 2026-12-22
 
 - **Fixed: export before a price change was credited at the price after it.** Since 2026.12.8 a single-rate
@@ -223,7 +239,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.9...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.10...dev
+[2026.12.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.10
 [2026.12.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.9
 [2026.12.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.8
 [2026.12.7]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.7
