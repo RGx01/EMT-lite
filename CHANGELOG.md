@@ -11,6 +11,10 @@ can be explained.
 
 ## [Unreleased]
 
+- **Fixed: Safari's Adaptive Dark Mode could darken the light theme**, which left the charts' grid lines too bright and
+  the rate line hard to see. If you switch EMT-Lite to light with the logo, it now stays light. The logo is still the
+  way to switch it to dark.
+
 ## [2026.12.10] — 2026-12-22
 
 - **The rate is shown for every half-hour, used or not.** The data table under each day showed a dash where

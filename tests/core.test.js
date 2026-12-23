@@ -1243,6 +1243,11 @@ import { isDark, toggleTheme } from '../src/theme.js';
 import { vi, afterEach } from 'vitest';
 
 describe('theme: EMT\'s logo switches light / dark', () => {
+  it('a page switched to light opts out of Safari\'s Adaptive Dark Mode, and by default it supports both', () => {
+    const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/:root\[data-theme="light"\] \{ color-scheme: only light; \}/);
+    expect(css).toMatch(/^:root \{[^}]*color-scheme: light dark;/m);
+  });
   afterEach(() => vi.unstubAllGlobals());
   const root = (theme) => ({ dataset: theme ? { theme } : {} });
   const device = (dark) => vi.stubGlobal('matchMedia', () => ({ matches: dark }));

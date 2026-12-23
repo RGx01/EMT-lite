@@ -10,7 +10,8 @@
 }
 :root[data-theme="dark"] { --bg: #12141b; --surface: #1a1d27; --text: #e8eaf0; --muted: #9aa0b0; --border: #2a2d3a;
   --accent: #5b8def; --warn: #e0a020; --up: #e05252; --down: #52c487; color-scheme: dark; }
-:root[data-theme="light"] { color-scheme: light; }
+/* "only": else Safari 27.3's Adaptive Dark Mode darkens the light page a reader chose, and not its charts. */
+:root[data-theme="light"] { color-scheme: only light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }

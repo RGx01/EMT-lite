@@ -84,6 +84,9 @@ other, as clicking EMT's logo does (`src/theme.js`). The choice, `light` or `dar
 `localStorage` (`emt_lite_theme`) whether or not *Remember me* is ticked: it says nothing about the
 account, so Sign out leaves it. `public/theme.js`, a plain script in the head, applies it before the
 first paint, so a dark choice never flashes light. The charts and heatmap redraw on a switch.
+Safari 27.3's *Adaptive Dark Mode* (off unless the reader turns it on) darkens a page that does not say it
+supports dark. The page says it supports both until light is chosen; a chosen light is `color-scheme: only light`,
+which opts out, as Safari would darken the page around charts drawn for a light one (issue #85, 23 Dec 2026).
 
 **Not authoritative.** The bills are worked out from Octopus's half-hourly data and may contain
 mistakes; the customer's Octopus statement is what counts. The sign-in page and every bill card say
