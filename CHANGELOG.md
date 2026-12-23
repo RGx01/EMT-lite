@@ -11,6 +11,12 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.11] — 2026-12-23
+
+- **Fixed: Safari's Adaptive Dark Mode could darken the light theme**, which left the charts' grid lines too bright and
+  the rate line hard to see. If you switch EMT-Lite to light with the logo, it now stays light. The logo is still the
+  way to switch it to dark.
+
 ## [2026.12.10] — 2026-12-22
 
 - **The rate is shown for every half-hour, used or not.** The data table under each day showed a dash where
@@ -239,7 +245,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.10...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.11...dev
+[2026.12.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.10
 [2026.12.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.9
 [2026.12.8]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.8
