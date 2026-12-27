@@ -1866,16 +1866,16 @@ describe('credits on the bill (design \u00a75.6)', () => {
   });
 
   it('prints them off the bill, and says what a gas account\u2019s credits are for', () => {
-    const cr = { ...oct([c('a', '2026-10-20', 150), c('b', '2026-10-21', -300)]), points: { points: 800, pence: 100 }, gas: true, failed: false };
+    const cr = { ...oct([c('a', '2026-10-20', 150), c('b', '2026-10-21', -300)]), points: { points: 800, pence: 100 }, gas: 'Octopus', failed: null };
     const rows = creditRows(cr, 5000);
     expect(rows.map((r) => r.head || `${r.text} ${r.mid} ${r.value}`)).toEqual([
       'Credits on your statement of 8 Nov', 'Weekend Happy Hour credited 20 Oct \u2212\u00a31.50', 'Corrections, not counted', 'Weekend Happy Hour credited 21 Oct \u00a33.00',
       'Credits  \u2212\u00a31.50', 'Electricity bill after credits  \u00a348.50', 'Octoplus', 'Octopoints held now 800 worth \u00a31.00']);
     expect(creditNotes(cr).some((n) => n.text.includes('gas included'))).toBe(true);
     const label = (o, exp) => creditRows({ ...cr, ...o }, 5000, exp).find((r) => / after /.test(r.text || '')).text;
-    expect(label({ gas: false }, true)).toBe('Bill after export and credits');
-    expect(label({ gas: false }, false)).toBe('Bill after credits');
-    expect(label({ gas: true }, true)).toBe('Electricity bill after export and credits');
+    expect(label({ gas: null }, true)).toBe('Bill after export and credits');
+    expect(label({ gas: null }, false)).toBe('Bill after credits');
+    expect(label({ gas: 'Octopus' }, true)).toBe('Electricity bill after export and credits');
     expect(creditRows({ groups: [], pence: 0, points: null }, 5000)).toEqual([]);
   });
 });
@@ -1906,13 +1906,12 @@ describe('loading the credits', () => {
   const info = (supplier, c, gas = null) => ({ number: 'A-0000ABC7', supplier, import: importOf([{ validFrom: '2026-01-01T00:00:00+00:00', validTo: null, src: 0 }], 0), export: null, gas,
     sources: [{ supplier, number: 'A-0000ABC7', client: c }] });
 
-  it('asks Octopus, and never EDF', async () => {
-    const o = client(), e = client();
-    const oct = new AccountData(o, info('octopus', o)), edf = new AccountData(e, info('edf', e));
-    await oct.loadCredits('2026-10-01'); await edf.loadCredits('2026-10-01');
-    expect([o.asked, e.asked]).toEqual([4, 0]);
-    expect(oct.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 100, points: { points: 800 }, failed: false });
-    expect(edf.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 0, points: null });
+  it('asks for the credits, statements, points and events', async () => {
+    const o = client();
+    const oct = new AccountData(o, info('octopus', o));
+    await oct.loadCredits('2026-10-01');
+    expect(o.asked).toBe(4);
+    expect(oct.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 100, points: { points: 800 }, failed: null });
     expect(oct.creditsIn('2026-11-01', '2026-12-01', '2026-12-16').points).toBe(null);   // held now, so not last month's
   });
 
@@ -1924,8 +1923,60 @@ describe('loading the credits', () => {
     o.pointsBalance = async () => { throw new Error('not in Octoplus'); };
     await d.loadCredits('2026-10-01');
     const got = d.creditsIn('2026-12-01', '2027-01-01', '2026-12-16');
-    expect(got).toMatchObject({ pence: 100, failed: true });
+    expect(got).toMatchObject({ pence: 100, failed: 'Octopus' });
     expect(creditNotes(got)[0].cls).toBe('warn');
+  });
+
+  it('after a switch, a note names the supplier it is about, on its own bills only', async () => {
+    const no = async () => { throw new Error('no'); };
+    const o = client(), e = client({ credits: no });
+    const agreements = [{ validFrom: '2026-01-01T00:00:00Z', validTo: '2026-10-01T00:00:00+01:00', src: 0 }, { validFrom: '2026-10-01T00:00:00+01:00', validTo: null, src: 1 }];
+    const both = { number: 'A-0000ABC8', supplier: 'edf', import: importOf(agreements, 1), export: null, gas: importOf(agreements, 1),
+      sources: [{ supplier: 'octopus', number: 'A-0000ABC7', client: o }, { supplier: 'edf', number: 'A-0000ABC8', client: e }] };
+    const d = new AccountData(e, both);
+    await d.loadCredits('2026-08-01');
+    expect(d.creditsIn('2026-08-01', '2026-09-01', '2026-12-16').failed).toBe(null);
+    expect(creditNotes(d.creditsIn('2026-11-01', '2026-12-01', '2026-12-16')).map((n) => n.text)).toEqual(['Your credits could not be read from EDF just now, so some may not be shown.']);
+    e.credits = client().credits;
+    await d.loadCredits('2026-08-01');
+    expect(creditNotes(d.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).map((n) => n.text)).toEqual(['Credits are for your whole EDF account, gas included; this bill is the electricity only.']);
+  });
+});
+
+// As one EDF account's answer showed them to EMT: each names its statement, and no statement says which
+// days it charges for. Every figure is invented.
+describe('EDF\u2019s credits on the bill', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const credit = (id, day, title, reasonCode, pence, o = {}) => ({ node: { __typename: 'Credit', id, postedDate: day, createdAt: `${day}T06:00:00+00:00`, title, reasonCode,
+    isReversed: false, billingDocumentIdentifier: 'S1', amounts: { grossDetails: { amountAsMinorUnits: pence } }, ...o } });
+  const statement = (id, fromDate, toDate, issuedDate) => ({ node: { id, billType: 'STATEMENT', fromDate, toDate, issuedDate, consumptionStartDate: null, consumptionEndDate: null } });
+  const transactions = [credit(1, '2026-11-04', 'Power perks free electricity', 'POWER_PERKS_FREE_ELECTRICITY', 210), credit(2, '2026-11-05', 'Smart charging saving', 'SMART_CHARGING_SAVING', 500),
+    credit(3, '2026-11-05', 'Referred account referral reward', 'REFERRED_ACCOUNT_REFERRAL_REWARD', 1000),
+    credit(4, '2026-12-05', 'Smart charging saving', 'SMART_CHARGING_SAVING', 500, { billingDocumentIdentifier: 'S2' }),
+    credit(5, '2026-11-05', 'Electricity charge reversed', 'SOMETHING_OF_EDFS', -4000, { isReversed: true }),
+    { node: { __typename: 'Charge', id: 90, title: 'Electricity' } }];
+  const bills = [statement('S1', '2026-10-07', '2026-11-06', '2026-11-07'), statement('S2', '2026-11-07', '2026-12-06', '2026-12-07')];
+
+  it('are read from EDF alone, each on its own statement\u2019s bill, with no Octoplus', async () => {
+    const urls = [], asked = [];
+    vi.stubGlobal('fetch', async (url, init) => {
+      const { query } = JSON.parse(init.body);
+      urls.push(url); asked.push(query.match(/^query (\w+)/)[1]);
+      const field = query.includes('transactions(') ? 'transactions' : 'bills';
+      return { ok: true, status: 200, json: async () => ({ data: { account: { [field]: { pageInfo: { hasNextPage: false }, edges: field === 'bills' ? bills : transactions } } } }) };
+    });
+    const k = new Kraken('edf');
+    k.token = 'x'; k._ensureToken = async () => {};
+    const d = new AccountData(k, { number: 'A-0000ABC8', supplier: 'edf', export: null, gas: null, import: { mpan: '2600000000001', from: null, agreements: [] } });
+    await d.loadCredits('2026-08-01');
+    expect(asked.sort()).toEqual(['credits', 'statements']);
+    expect(new Set(urls)).toEqual(new Set(['https://api.edfgb-kraken.energy/v1/graphql/']));
+    const rows = (a, b) => creditRows(d.creditsIn(a, b, '2026-12-27'), 6000).map((r) => r.head || [r.text, r.mid, r.value].filter(Boolean).join(' '));
+    expect(rows('2026-10-07', '2026-11-07')).toEqual(['Credits on your statement of 7 Nov', 'Power perks free electricity credited 4 Nov \u2212\u00a32.10',
+      'Smart charging saving credited 5 Nov \u2212\u00a35.00', 'Referred account referral reward credited 5 Nov \u2212\u00a310.00',
+      'Corrections, not counted', 'Electricity charge reversed credited 5 Nov \u00a340.00', 'Credits \u2212\u00a317.10', 'Bill after credits \u00a342.90']);
+    expect(rows('2026-11-07', '2026-12-07').at(-1)).toBe('Bill after credits \u00a355.00');
+    expect(creditNotes(d.creditsIn('2026-10-07', '2026-11-07', '2026-12-27'))).toEqual([]);
   });
 });
 
@@ -1980,7 +2031,7 @@ describe('Octoplus events (design \u00a75.6)', () => {
     const none = new AccountData({ ...client, joinedEvents: async () => { throw new Error('gone'); } }, d.info);
     await none.loadCredits('2026-09-01');
     const got = none.creditsIn('2026-11-03', '2026-12-03', '2026-12-16');
-    expect(got).toMatchObject({ pence: 60, failed: false, eventsMissing: true });      // the bill is as it was
+    expect(got).toMatchObject({ pence: 60, failed: null, eventsMissing: true });      // the bill is as it was
     expect(creditRows(got, 5000)[1].mid).toBe('credited 10 Nov');
   });
 

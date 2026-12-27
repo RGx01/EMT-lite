@@ -1,4 +1,4 @@
-// The credits on an Octopus account, and the statement each belongs to (design §5.6). EMT's rules
+// The credits on an account, and the statement each belongs to (design §5.6). EMT's rules
 // (EMT's account_credits.py, checked there against real statements). Pure: no page, no network.
 //
 //   - a credit is on the statement it names; else on the first one issued on or after the day it was
@@ -24,7 +24,7 @@ export const withoutAccountNumbers = (text) => String(text ?? '').replace(/\bA-[
 
 const day = (v) => (v ? String(v).slice(0, 10) : null);
 
-/** A transaction as a credit, or null for a charge or a payment. Octopus's note on it (free text,
+/** A transaction as a credit, or null for a charge or a payment. The supplier's note on it (free text,
  *  which can be personal) is not asked for. */
 export function parseCredit(n) {
   const pence = Number(n?.amounts?.grossDetails?.amountAsMinorUnits ?? NaN);

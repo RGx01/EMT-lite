@@ -12,7 +12,8 @@ export const SUPPLIERS = {
     // email and password are deprecated on Kraken (design §2.3): offered only where a key is hard to get
     password: false,
     passwordFirst: false,
-    credits: true,                 // its credits and Octopoints on the bill card (src/credits.js)
+    credits: true,                 // its credits on the bill card (src/credits.js)
+    octopoints: true,              // and the Octopoints held
     // Octopus's own app API, undocumented: the Octoplus events joined, and nothing else (design §5.6)
     eventsApi: 'https://api.backend.octopus.energy',
   },
@@ -26,8 +27,9 @@ export const SUPPLIERS = {
     // EDF shows its customers no key that we know of (an EDF integration mints one): the form opens
     // on email and password, with the key a click away (the user, 7 Dec 2026; design §3.1)
     passwordFirst: true,
-    // its API has the same fields, but no EDF account's answer has been seen: off until one has
-    credits: false,
+    // read as Octopus's are: EMT saw an EDF account's, and they matched its statement (design §5.6)
+    credits: true,
+    octopoints: false,
     eventsApi: null,
   },
 };
