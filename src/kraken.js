@@ -246,8 +246,9 @@ export class Kraken {
     return this._pagedAccount(STATEMENTS, { n: number, from: fromKey }, 'bills', parseStatement);
   }
 
-  /** The Octopoints held now, { points, pence }, or null. */
+  /** The Octopoints held now, { points, pence }, or null; never asked of a supplier without them. */
   async pointsBalance(number) {
+    if (!this.supplier.octopoints) return null;
     return parsePoints((await this.gql(POINTS_BALANCE, { n: number })).loyaltyPointsBalance);
   }
 

@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **EDF's credits on the bill.** With an EDF sign-in, each bill now lists the credits EDF has given you, as it does
+  for Octopus: Power Perks free electricity, the smart charging saving, a referral reward. They come off the bill,
+  so the headline, the bar and the comparisons are after credits too, and an EDF bill with credits now shows a
+  lower total. EDF doesn't say which hours a free electricity credit was for, so it shows the day it was credited.
+
 ## [2026.12.11] — 2026-12-23
 
 - **Fixed: Safari's Adaptive Dark Mode could darken the light theme**, which left the charts' grid lines too bright and

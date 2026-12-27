@@ -217,9 +217,9 @@ export function creditRows(cr, total, afterExport = false) {
 /** The notes that go with them. Pure. */
 export function creditNotes(cr) {
   const out = [];
-  if (cr.failed) out.push({ cls: 'warn', text: 'Your credits could not be read from Octopus just now, so some may not be shown.' });
+  if (cr.failed) out.push({ cls: 'warn', text: `Your credits could not be read from ${cr.failed} just now, so some may not be shown.` });
   if (cr.eventsMissing) out.push({ cls: 'muted', text: 'Octopus did not give the times of your Weekend Happy Hours just now: the day each was credited is shown instead.' });
-  if (cr.pence && cr.gas) out.push({ cls: 'muted', text: 'Credits are for your whole Octopus account, gas included; this bill is the electricity only.' });
+  if (cr.pence && cr.gas) out.push({ cls: 'muted', text: `Credits are for your whole ${cr.gas} account, gas included; this bill is the electricity only.` });
   return out;
 }
 
