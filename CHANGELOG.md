@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2026.12.12] — 2026-12-28
+
 - **EDF's credits on the bill.** With an EDF sign-in, each bill now lists the credits EDF has given you, as it does
   for Octopus: Power Perks free electricity, the smart charging saving, a referral reward. They come off the bill,
   so the headline, the bar and the comparisons are after credits too, and an EDF bill with credits now shows a
@@ -250,7 +252,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.11...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.12...dev
+[2026.12.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.12
 [2026.12.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.10
 [2026.12.9]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.9
