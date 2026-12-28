@@ -411,8 +411,14 @@ the same sign-in: no new host.
   asked for, and an account number in a title is masked (a referral names another customer's).
 - **Four small questions a visit** (more pages for a long history), beside the months; a failure never
   stops the bills.
-- **Octopus only.** EDF's schema has the same fields, but no EDF account's answer has been seen, so
-  `credits` is off for it in `src/suppliers.js`.
+- **EDF's too** (27 Dec 2026; `credits` in `src/suppliers.js`). EMT read one EDF account's: Power Perks, smart charging
+  and referral credits, each a positive amount naming its statement, and an EDF customer confirmed that EMT's bills
+  after credits match EDF's statements. The rules above are the same as EMT's, so they stand as they are. The smart
+  charging saving is EDF's monthly reward, not a refund of a half-hour's cost, so nothing is counted twice. EDF gives
+  no hours for its free electricity, so the credited day shows. **Not seen:** an EDF correction. A negative or
+  reversed one is listed and not counted; a positive one under a code of EDF's own would be counted.
+- **Octopus only:** the Octopoints (`octopoints`) and the Octoplus events (`eventsApi`). EDF is not asked for either.
+- **After a switch of supplier**, the notes on a card name the supplier they are about.
 - **The Octoplus events joined** (the user, 16 Dec 2026: a Weekend Happy Hour showed the day it was credited,
   not the day it was). A credit does not say which hour it pays, so it is paired, as EMT does, with the oldest
   joined event of the same reward not yet paid; within 45 days, as the page holds only some of the credits.

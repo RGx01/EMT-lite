@@ -258,7 +258,7 @@ export class AccountData {
     this.loaded = [];             // month starts loaded
     this.floor = null;            // the oldest month shown, once Octopus has nothing older (trimEmptyTail)
     this.credits = [];            // per account that supplies electricity (loadCredits); never cached
-    this.creditsFailed = false;
+    this.creditsFailed = [];      // the accounts (src) whose credits could not be read
     this._rebuild();
   }
 
@@ -269,12 +269,12 @@ export class AccountData {
   async loadCredits(fromKey) {
     const srcs = [...new Set(supplySpans(this.info.import).map((sp) => sp.src))];
     const asked = srcs.filter((src) => supplierOf(this.info.sources?.[src]?.supplier ?? this.info.supplier).credits);
-    let failed = false;
+    const failed = [];
     const got = await Promise.all(asked.map(async (src) => {
       const { octo, number } = this.via('import', src ?? undefined);
       const [c, s, p, e] = await Promise.allSettled([octo.credits(number, fromKey), octo.statements(number, fromKey), octo.pointsBalance(number), octo.joinedEvents(number)]);
       const before = this.credits.find((x) => x.src === src);
-      if (c.status === 'rejected') failed = true;
+      if (c.status === 'rejected') failed.push(src);
       return { src,
         credits: c.status === 'fulfilled' ? c.value : before?.credits || [],
         statements: s.status === 'fulfilled' ? s.value : before?.statements || [],
@@ -286,8 +286,9 @@ export class AccountData {
   }
 
   /** The bill card's credits for [start, end) days: { groups, pence, events, points, gas, failed,
-   *  eventsMissing }. A Weekend Happy Hour credit has its `event` where one was found. The points
-   *  are held now, so only the period holding today has them, from the account supplying it now. */
+   *  eventsMissing }. `gas` and `failed` name the suppliers they are true of, or are null. A Weekend
+   *  Happy Hour credit has its `event` where one was found. The points are held now, so only the
+   *  period holding today has them, from the account supplying it now. */
   creditsIn(start, end, today = todayKey()) {
     const spans = supplySpans(this.info.import);
     const srcOn = (k) => piecesBySupplier([{ start: k, end: addDays(k, 1) }], spans)[0].src;
@@ -297,6 +298,8 @@ export class AccountData {
       for (const g of got.groups) g.credits = g.credits.map((c) => (hours.has(c.id) ? { ...c, event: hours.get(c.id) } : c));
       return { ...got, events: eventsFor(a.events, start, end, (k) => srcOn(k) === a.src) };
     });
+    const named = (srcs) => [...new Set(srcs.map((src) => supplierOf(this.info.sources?.[src]?.supplier ?? this.info.supplier).name))].join(' and ') || null;
+    const here = piecesBySupplier([{ start, end }], spans).map((p) => p.src);
     const now = today >= start && today < end ? this.credits.find((a) => a.src === srcOn(today)) : null;
     return {
       groups: each.flatMap((x) => x.groups),
@@ -304,8 +307,8 @@ export class AccountData {
       events: each.flatMap((x) => x.events),
       points: now?.points ?? null,
       // a credit is the whole account's: with gas on it too, this card's bill is only part of it
-      gas: this.credits.some((a, i) => each[i].groups.length && (a.src == null ? this.info.gas : supplySpans(this.info.gas).some((sp) => sp.src === a.src))),
-      failed: this.creditsFailed,
+      gas: named(this.credits.filter((a, i) => each[i].pence && (a.src == null ? this.info.gas : supplySpans(this.info.gas).some((sp) => sp.src === a.src))).map((a) => a.src)),
+      failed: named(this.creditsFailed.filter((src) => here.includes(src))),
       eventsMissing: this.credits.some((a, i) => a.events == null && each[i].groups.some((g) => g.credits.some((c) => c.reason === HAPPY_HOUR))),
     };
   }
