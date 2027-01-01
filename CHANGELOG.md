@@ -11,6 +11,11 @@ can be explained.
 
 ## [Unreleased]
 
+- **Fixed: last year was missing its first months.** EMT-Lite starts with 13 months, so from February a year no longer
+  reached back to its January: its total was short, and the card said your supplier had no readings for those days.
+  Opening a year, quarter or bill now loads any months it is missing. Until they arrive, the card says which aren't
+  loaded yet.
+
 ## [2027.1.0] — 2027-01-01
 
 - **Fixed: credits not on a statement yet were counted in the wrong year.** From 1 January, credits dated in December

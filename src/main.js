@@ -203,6 +203,14 @@ async function start(o, info) {
   } else if (!info.gas && tab === 'gas') setTab('bills');
   bills = new BillsView($('view-bills'), data, {
     exportBtn,
+    // an older year, quarter or bill opened before all its months are here
+    onOlder: (months, picked) => {
+      if (loading || goingBack || (stopped && !picked)) return false;
+      let count = 1;
+      while (monthsToLoad(count).at(-1).start > months.at(-1).start) count++;
+      loadBack(count);
+      return true;
+    },
     // A day the user chooses holds for this visit, and is remembered with the account when the
     // browser is remembering it (design §4.4).
     onBillingDay: (day) => {
@@ -214,6 +222,7 @@ async function start(o, info) {
     },
   });
   creditsFrom = null;
+  goingBack = false;
   coming = new Set();
   awaited(loadCredits());
   awaited(loadPrices());
@@ -228,12 +237,33 @@ const MONTHS_AT_ONCE = 3;
 // an hour or more later asks again for the months holding the provisional days (design §6.1).
 const REFRESH_AFTER_MS = 3600000;
 let fetchedAt = 0, loading = false;
+let stopped = false;      // the last load failed: nothing more is asked until the user chooses a period
 
 async function loadMonths(months, more = false) {
   loading = true;
+  stopped = false;
   try { return await loadMonthsNow(months, more); } finally {
     loading = false; fetchedAt = Date.now();
+    wantOlder();
   }
+}
+
+// one load back at a time: two at once could load a month twice
+let goingBack = false;
+/** What a period opened while others were loading still lacks. */
+function wantOlder() { if (data && tab === 'bills') bills.wantOlder(); }
+
+/** Load back to `count` months. The month just older than those shown goes first, alone: when Octopus
+ *  has nothing there, it stops without asking for more empty months (trimEmptyTail hides that one). */
+async function loadBack(count) {
+  const mine = data, next = monthsToLoad(mine.shownMonths().length + 1);
+  monthsWanted = Math.max(monthsWanted, count);
+  goingBack = true;
+  try {
+    if (!(await awaited(loadMonths(next, true))) || data !== mine) return;
+    awaited(loadCredits()); awaited(loadPrices());
+    if (count > next.length) await awaited(loadMonths(monthsToLoad(count), true));
+  } finally { if (data === mine) { goingBack = false; wantOlder(); } }
 }
 
 async function refreshRecent() {
@@ -251,7 +281,7 @@ async function refreshRecent() {
     status('Up to date.');
   } catch (e) {
     if (data === mine) status(`Could not update: ${e.message || e}`);
-  } finally { loading = false; fetchedAt = Date.now(); }
+  } finally { loading = false; fetchedAt = Date.now(); wantOlder(); }
 }
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRecent(); });
@@ -301,7 +331,7 @@ async function loadMonthsNow(months, more = false) {
   };
   await Promise.all(Array.from({ length: Math.min(MONTHS_AT_ONCE, todo.length) }, worker));
   if (data !== mine) return;                  // signed out meanwhile
-  if (failed) { status(`Stopped: ${failed.message}`); return false; }
+  if (failed) { stopped = true; status(`Stopped: ${failed.message}`); return false; }
   const exps = accounts.map((a) => a.client?.refreshExp).filter(Boolean);
   const exp = exps.length ? new Date(Math.min(...exps) * 1000) : null;
   const kept = fromDevice ? ` ${fromDevice} settled month${fromDevice === 1 ? '' : 's'} from this device, ${todo.length - fromDevice} from ${sup()}.` : '';
@@ -521,11 +551,7 @@ exportBtn.addEventListener('click', () => {
 
 $('forget').addEventListener('click', signOut);
 $('more').addEventListener('click', async () => {
-  // the month just older than those shown, alone first: when Octopus has nothing there, it stops
-  // without asking for eleven more empty months (and trimEmptyTail hides the one it asked)
-  const next = monthsToLoad(monthsWanted + 1);
-  monthsWanted += 12;
-  if (await awaited(loadMonths(next, true))) { awaited(loadCredits()); awaited(loadPrices()); await awaited(loadMonths(monthsToLoad(monthsWanted), true)); }
+  await loadBack(monthsWanted + 12);
 });
 for (const b of document.querySelectorAll('#tabs .tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 // the heatmap fits its width (src/heatmap.js): draw it again when that changes, as a phone turns

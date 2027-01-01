@@ -1432,6 +1432,35 @@ describe('the empty months at the far end go once Octopus has nothing older', ()
   });
 });
 
+import { notLoadedText } from '../src/bills.js';
+
+describe('a period with months not loaded (the 13 loaded start in February, Feb 2027)', () => {
+  const today = '2027-02-05', y2026 = { start: '2026-01-01', end: '2027-01-01' };
+  const loaded = (from = null, n = 13) => {
+    const d = new AccountData({}, { number: 'A-0000ABC7', import: { mpan: 'I', agreements: [], from }, export: null, billing: null });
+    for (const m of monthsToLoad(n, today)) d._add(m, [], [], []);
+    return d;
+  };
+  const starts = (ms) => ms.map((m) => m.start);
+  it('says which they are, newest first', () => {
+    expect(starts(loaded().unloadedIn(y2026, today))).toEqual(['2026-01-01']);
+    expect(starts(loaded(null, 11).unloadedIn(y2026, today))).toEqual(['2026-03-01', '2026-02-01', '2026-01-01']);
+    expect(loaded().unloadedIn({ start: '2026-02-03' }, today)).toEqual([]);
+    // a bill that began in the month before the oldest loaded
+    expect(starts(loaded().unloadedIn({ start: '2026-01-03' }, today))).toEqual(['2026-01-01']);
+  });
+  it('not those before the supply began, nor any once Octopus has nothing older', () => {
+    expect(loaded('2026-02-10').unloadedIn(y2026, today)).toEqual([]);
+    expect(starts(loaded('2026-01-20').unloadedIn(y2026, today))).toEqual(['2026-01-01']);
+    const d = loaded(); d.floor = '2026-02-01';
+    expect(d.unloadedIn(y2026, today)).toEqual([]);
+  });
+  it('is said on the card in words', () => {
+    expect(notLoadedText(loaded().unloadedIn(y2026, today))).toBe('Jan 2026 is not loaded yet, so this total is without it.');
+    expect(notLoadedText(loaded(null, 11).unloadedIn(y2026, today))).toBe('Jan 2026 to Mar 2026 are not loaded yet, so this total is without them.');
+  });
+});
+
 // ── EDF, and a supplier for each fuel: PR 1 (docs/suppliers-design.md §6) ─────────────────────────
 
 import { SUPPLIERS, supplierOf } from '../src/suppliers.js';

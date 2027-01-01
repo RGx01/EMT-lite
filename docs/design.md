@@ -468,6 +468,11 @@ Octopus's app, takes from the same pot.
   any meter, or the oldest month starts on or before every meter's first agreement. Octopus's depth is
   not a fixed 12 months: the first real account had 25 (Dec 2026), its agreements reaching further back
   than its readings.
+- **A period opened before all its months are loaded loads them** (1 Jan 2027, `unloadedIn`, `loadBack`): from
+  February the 13 months no longer reach the January before, and by December they miss most of that year. Only the
+  months it lacks are asked for, when it is opened and not before, as each is several questions of the supplier. Until they
+  are in, the card says which are not loaded, its figures are for the rest, and no other period is compared with it. Before this it said
+  Octopus had no reading for them. Older bills load the same way, one more as each is opened.
 
 ## 6. Cache
 
