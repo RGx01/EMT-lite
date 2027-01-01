@@ -11,6 +11,14 @@ can be explained.
 
 ## [Unreleased]
 
+- **Fixed: credits not on a statement yet were counted in the wrong year.** From 1 January, credits dated in December
+  that your supplier hadn't put on a statement yet came off 2027, so **Year**, **Quarter** and **Month** showed
+  2026 costing more than it did. A credit now counts in the month and year it is dated in, as in EMT, and stays on the bill
+  it is dated in until its statement comes.
+- **Fixed: the standing charge on a variable tariff, before its last price change.** EMT-Lite compared each day's charge
+  with today's price, so for earlier months it kept Octopus's rounded half-hourly amounts. It now uses the price
+  published for that day, so those bills can change by a few pence.
+
 ## [2026.12.12] — 2026-12-28
 
 - **EDF's credits on the bill.** With an EDF sign-in, each bill now lists the credits EDF has given you, as it does

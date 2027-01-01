@@ -5,6 +5,8 @@
 //     made, as its posted date is often back-dated;
 //   - a statement's own days run from the last statement to this one, a few days into the next bill,
 //     so its bill is the one holding a fortnight before its last day (chargedDay);
+//   - it counts on its own posted date, kept inside that bill (creditDay): so a month or a year has
+//     the credits dated in it, whatever the day the page is opened;
 //   - a reversed or negative credit, or a re-billed charge, corrects an earlier statement: listed as
 //     the statement lists it, and not counted.
 //
@@ -128,13 +130,35 @@ function placeOf(c, statements) {
 }
 
 /**
- * The credits for the bill period [start, end) (day keys): { groups: [{ heading, credits,
- * corrections }], pence }, `pence` the total counted. Credits not on a statement yet are in the
- * period holding `today`. With no statement read, each is placed by its posted date, and the heading
- * says so. `suppliedOn(day)`: whether this account supplied the electricity that day; after a switch
- * its credits are not the new supplier's bill's.
+ * The one day a credit counts on, in every view (EMT's credit_day, 1 Jan 2027): its posted date, moved
+ * to the nearest day of the bill that lists it where that date is outside it. One not on a statement
+ * yet stays in the bill it is dated in until a statement issued after that bill ended is held without
+ * it, and only then is it the bill holding `today`: placed by today alone, a December credit counted in
+ * the new year from 1 January, and in the next bill until December's statement came. `statements` in
+ * order of issue; `bills`: the bill periods, [{ start, end }]; with none, the statement's own day.
  */
-export function creditsFor({ credits, statements }, start, end, today, suppliedOn = () => true) {
+export function creditDay(c, statements, bills, today) {
+  const { statement, early } = statements.length ? placeOf(c, statements) : { early: true };
+  const at = statement ? chargedDay(statement) : early ? c.posted : today;
+  if (!bills?.length) return at;
+  const holding = (k) => bills.find((b) => b.start <= k && k < b.end);
+  if (!statement && !early) {
+    const own = holding(c.posted);
+    if (own && !statements.some((s) => s.issued >= own.end)) return c.posted;
+  }
+  const bill = holding(at);
+  if (!bill || (c.posted >= bill.start && c.posted < bill.end)) return c.posted;
+  return c.posted < bill.start ? bill.start : addDays(bill.end, -1);
+}
+
+/**
+ * The credits for the period [start, end) (day keys), a bill, a month or a year: { groups: [{ heading,
+ * credits, corrections }], pence }, `pence` the total counted, each credit on its creditDay. With no
+ * statement read, each is placed by its posted date, and the heading says so. `suppliedOn(day)`:
+ * whether this account supplied the electricity that day; after a switch its credits are not the new
+ * supplier's bill's. `bills`: creditDay's.
+ */
+export function creditsFor({ credits, statements }, start, end, today, suppliedOn = () => true, bills = null) {
   const inside = (k) => k >= start && k < end && suppliedOn(k);
   const sts = [...(statements || [])].sort(byIssue);
   const groups = new Map();       // key → { heading, order, credits, corrections }
@@ -144,14 +168,15 @@ export function creditsFor({ credits, statements }, start, end, today, suppliedO
   };
   for (const c of credits || []) {
     if (!c.pence) continue;
+    if (!inside(creditDay(c, sts, bills, today))) continue;
     if (!sts.length) {
-      if (inside(c.posted)) put('dated', '0', 'Credits dated in this period (statements not read)', c);
+      put('dated', '0', 'Credits dated in this period (statements not read)', c);
       continue;
     }
     const { statement: st, early } = placeOf(c, sts);
-    if (st) { if (inside(chargedDay(st))) put(st.id, `1${st.issued}${st.id}`, `Credits on your statement of ${shortDay(st.issued)}`, c); }
-    else if (early) { if (inside(c.posted)) put('early', '0', 'Credits dated in this period', c); }
-    else if (inside(today)) put('waiting', '2', 'Credits not on a statement yet', c);
+    if (st) put(st.id, `1${st.issued}${st.id}`, `Credits on your statement of ${shortDay(st.issued)}`, c);
+    else if (early) put('early', '0', 'Credits dated in this period', c);
+    else put('waiting', '2', 'Credits not on a statement yet', c);
   }
   const order = (a, b) => a.posted.localeCompare(b.posted) || a.id.localeCompare(b.id);
   const out = [...groups.values()].sort((a, b) => a.order.localeCompare(b.order))
