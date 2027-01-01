@@ -261,8 +261,10 @@ What EMT learned the hard way, which EMT-Lite starts with:
   the statement charges.
   - A finished day with only some half-hours carrying it, such as half-hours Octopus never costed,
     is scaled up to the whole day.
-  - A day within rounding of the tariff's daily rate (`preVatStandingCharge` of the agreement in
-    force) is that rate.
+  - A day within rounding of the tariff's daily rate is that rate. Which rate (1 Jan 2027, `standingRates`): on a
+    variable tariff, Agile included, the one published for that day, as the agreement's `preVatStandingCharge` is
+    today's price whatever the day, so that months before a price change kept the half-hours' sum; on a fixed one the
+    agreement's first, as the published price is a new customer's.
   - Over a clock change (30 Nov 2026), Octopus spreads a stretch of days' charge evenly over the
     stretch's half-hours. On one real account, the week of 25 Oct 2026 (7 days, 338 half-hours)
     carried the same share in every half-hour, so each day summed to a little under the daily rate
@@ -402,7 +404,11 @@ the same sign-in: no new host.
   2026: first built before credits, which confused).
 - **Which bill:** a credit names its statement, else it is on the first one issued on or after the day it
   was made. The statement belongs to the bill holding a fortnight before its last day, as its own days run
-  a few days into the next bill. One not on a statement yet is in the period holding today.
+  a few days into the next bill. One not on a statement yet stays in the bill it is dated in, until a statement
+  issued after that bill ended is held without it; then it is in the bill holding today.
+- **Which month or year:** the one it is dated in, its date first moved inside its bill where it is outside it
+  (`creditDay`, EMT's `credit_day`, 1 Jan 2027). Placed by the statement's day, or by today, December's credits
+  were counted in the new year from 1 January.
 - **Corrections** (a reversed or negative credit, a re-billed charge) are listed and not counted.
 - **A credit is the whole account's.** Where that account has gas too, the card says so: this bill is the
   electricity only. After a switch of supplier, only the days the account supplied the electricity count.

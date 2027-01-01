@@ -4,10 +4,10 @@
 import { recoverCosts } from './kraken.js';
 import { supplierOf } from './suppliers.js';
 import { isAgile, priceKinds, priceExport, rateImport, clockRates } from './prices.js';
-import { creditsFor, eventsFor, matchHappyHours, HAPPY_HOUR } from './credits.js';
+import { creditsFor, chargedDay, eventsFor, matchHappyHours, HAPPY_HOUR } from './credits.js';
 import { reusable, monthKey, CACHE_SHAPE } from './cache.js';
 import { byDay } from './measurements.js';
-import { anchorFromBillingDay } from './periods.js';
+import { anchorFromBillingDay, billPeriods, switchedBillPeriods } from './periods.js';
 import { statutoryRate } from './vat.js';
 import { addMonths, addDays, parseKey, todayKey, dayKeyOf, midnight, HALF_HOUR, slotOf, dayWindows } from './time.js';
 
@@ -244,6 +244,24 @@ export function olderMayExist(froms, oldestLoaded, batchEmpty = false) {
   return true;
 }
 
+/** The bill periods over [first, last], [{ start, end }], or [] with no billing rule. Across a switch of
+ *  supplier, each one's bills, ending and starting on the switch date: the supplier now keeps the billing
+ *  rule the page holds (the user may have set its day); the other its own. */
+export function billsOver(info, first, last) {
+  const b = info.billing;
+  if (!b) return [];
+  const spans = supplySpans(info.import);
+  if (spans.length > 1) {
+    const now = info.import.src;
+    return switchedBillPeriods(spans.map((sp) => ({
+      from: sp.from, to: sp.to, billing: sp.src === now ? b : info.billings?.[sp.src] ?? null,
+    })), first, last);
+  }
+  return billPeriods(b.anchor, b.months, first, last);
+}
+
+const STANDING = 'standing-charges';     // the published price list of daily standing charges
+
 export class AccountData {
   constructor(octo, info, cache = null) {
     this.octo = octo;
@@ -292,8 +310,11 @@ export class AccountData {
   creditsIn(start, end, today = todayKey()) {
     const spans = supplySpans(this.info.import);
     const srcOn = (k) => piecesBySupplier([{ start: k, end: addDays(k, 1) }], spans)[0].src;
+    // the bills each credit is kept in (creditDay), from the oldest credit or statement held to today
+    const oldest = this.credits.flatMap((a) => [...a.credits.map((c) => c.posted), ...a.statements.map(chargedDay)]).reduce((x, k) => (k < x ? k : x), start);
+    const bills = billsOver(this.info, oldest, today);
     const each = this.credits.map((a) => {
-      const got = creditsFor(a, start, end, today, (k) => srcOn(k) === a.src);
+      const got = creditsFor(a, start, end, today, (k) => srcOn(k) === a.src, bills);
       const hours = matchHappyHours(a.credits, a.events);
       for (const g of got.groups) g.credits = g.credits.map((c) => (hours.has(c.id) ? { ...c, event: hours.get(c.id) } : c));
       return { ...got, events: eventsFor(a.events, start, end, (k) => srcOn(k) === a.src) };
@@ -385,16 +406,31 @@ export class AccountData {
     return priceKinds(t).flatMap((kind) => this.prices.get(`${ag?.src ?? ''}|${t?.tariffCode}|${kind}`)?.records || []);
   }
 
-  /** The published prices of every tariff the account has had since `fromKey`, but Agile's, which come
-   *  with their month. A handful of public questions a visit, no key or token sent. A list the supplier
+  /** What a day's standing charge can be, ex VAT, the likelier first: the price published for the tariff
+   *  that day, and the one in its agreement, which on a variable tariff is today's whatever the day (the
+   *  first real account's January came out at the half-hours' rounded shares, 1 Jan 2027). A fixed
+   *  tariff's published price is a new customer's, so its agreement comes first. summarise takes the
+   *  first that the day's half-hours add up to. */
+  standingRates(dayKey) {
+    const noon = midnight(dayKey) + 12 * 3600000, ag = agreementAt(this.info.import?.agreements, noon);
+    const t = ag?.tariff;
+    if (!t) return [];
+    const own = [t.preVatStandingCharge];
+    const listed = (this.prices.get(`${ag.src ?? ''}|${t.tariffCode}|${STANDING}`)?.records || [])
+      .filter((r) => r.from <= noon && noon < r.to).map((r) => r.exc);
+    return (/FIX/i.test(`${t.productCode || ''} ${t.tariffCode || ''}`) ? [...own, ...listed] : [...listed, ...own]).map(Number).filter((r) => r > 0);
+  }
+
+  /** The published prices of every tariff the account has had since `fromKey`, with its standing
+   *  charges; but Agile's unit rates, which come with their month. A handful of public questions a visit, no key or token sent. A list the supplier
    *  does not publish (EDF's export) is simply not there: the agreement's own rate is the other source. */
   async loadPrices(fromKey) {
     const asks = new Map();
     for (const kind of ['import', 'export']) {
       for (const ag of this.info[kind]?.agreements || []) {
         const t = ag.tariff;
-        if (!t?.productCode || !t.tariffCode || isAgile(t) || (ag.validTo && msOf(ag.validTo) <= midnight(fromKey))) continue;
-        for (const list of priceKinds(t)) {
+        if (!t?.productCode || !t.tariffCode || (ag.validTo && msOf(ag.validTo) <= midnight(fromKey))) continue;
+        for (const list of [...(isAgile(t) ? [] : priceKinds(t)), ...(kind === 'import' ? [STANDING] : [])]) {
           const key = `${ag.src ?? ''}|${t.tariffCode}|${list}`;
           if (!(this.prices.get(key)?.from <= fromKey)) asks.set(key, { t, list, octo: this.via(kind, ag.src ?? undefined).octo });
         }

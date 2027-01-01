@@ -5,12 +5,12 @@ import {
   Chart, BarController, BarElement, LineController, LineElement, PointElement,
   LinearScale, CategoryScale, Tooltip, Legend,
 } from 'chart.js';
-import { billPeriods, switchedBillPeriods, calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
+import { calendarPeriods, previousOf, lastYearOf, periodLabel } from './periods.js';
 import { summarise, pounds, penny } from './bill.js';
 import { vatFor } from './vat.js';
 import { rateLine, tableRates, solid, sideRateLine, exportRateLine, offWindowOf, awaitingCost, dayAxes } from './rates.js';
 import { daysBetween, slotsOfDay, todayKey, parseKey, addDays } from './time.js';
-import { PROVISIONAL_DAYS, agileOn, supplySpans } from './data.js';
+import { PROVISIONAL_DAYS, agileOn, billsOver } from './data.js';
 import { isDark } from './theme.js';
 import { shortDay, eventTime } from './credits.js';
 
@@ -246,7 +246,7 @@ export class BillsView {
     this.vat = vatFor(data.info.vat);   // dayKey → VAT rate: the calendar, or a business account's rate
     // what the bill takes from the tariff: its daily standing charge, and its fixed off-peak window
     this.billOpts = {
-      standingRate: (k) => Number(data.tariffOn(k)?.preVatStandingCharge) || null,
+      standingRates: (k) => data.standingRates(k),
       offWindowOn: (k) => offWindowOf(data.tariffOn(k)),
       // an Agile statement prices each half-hour at its kWh to 0.01, half to even (design §5.3)
       agileImport: agileOn(data.info.import?.agreements),
@@ -265,18 +265,7 @@ export class BillsView {
   periods() {
     const first = this.data.firstDay(), last = todayKey();
     if (this.mode === 'bill') {
-      const b = this.data.info.billing;
-      if (!b) return [];
-      // a switch of supplier: each one's bills, ending and starting on the switch date. The supplier
-      // now keeps the billing rule the page holds (the user may have set its day); the other its own.
-      const spans = supplySpans(this.data.info.import);
-      if (spans.length > 1) {
-        const now = this.data.info.import.src;
-        return switchedBillPeriods(spans.map((sp) => ({
-          from: sp.from, to: sp.to, billing: sp.src === now ? b : this.data.info.billings?.[sp.src] ?? null,
-        })), first, last);
-      }
-      return billPeriods(b.anchor, b.months, first, last);
+      return billsOver(this.data.info, first, last);
     }
     return calendarPeriods(this.mode, first, last);
   }
