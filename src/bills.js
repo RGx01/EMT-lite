@@ -170,6 +170,13 @@ export function cardNotes(s, who = 'Octopus') {
   return out;
 }
 
+/** What a period is short of while some of its months are not loaded ([{ start }], newest first). Pure. */
+export function notLoadedText(months) {
+  const name = (m) => periodLabel(m, 'month'), n = months.length;
+  return n === 1 ? `${name(months[0])} is not loaded yet, so this total is without it.`
+    : `${name(months[n - 1])} to ${name(months[0])} are not loaded yet, so this total is without them.`;
+}
+
 /** What a bill comes to once its credits are off it, in pence: the one figure the headline, the header
  *  bar, the comparisons and the card's last line all show. Pure. */
 export const afterCredits = (total, cr) => (cr?.pence ? penny(total) - cr.pence : total);
@@ -240,7 +247,7 @@ function el(tag, cls, text) {
 }
 
 export class BillsView {
-  constructor(root, data, { onBillingDay, exportBtn = null }) {
+  constructor(root, data, { onBillingDay, onOlder = null, exportBtn = null }) {
     this.root = root;
     this.data = data;
     this.vat = vatFor(data.info.vat);   // dayKey → VAT rate: the calendar, or a business account's rate
@@ -253,6 +260,9 @@ export class BillsView {
       agileExport: agileOn(data.info.export?.agreements),
     };
     this.onBillingDay = onBillingDay;
+    this.onOlder = onOlder;      // (months, picked) => whether they will be loaded now: false while others are
+    this.picked = false;         // the period on screen was chosen by the user, not just redrawn
+    this.asked = new Set();      // periods whose missing months were asked for, until chosen again
     this.exportBtn = exportBtn;  // Export data (CSV), the page's one button: main.js shows it
     this.mode = data.info.billing ? 'bill' : 'month';
     this.sel = null;
@@ -261,6 +271,23 @@ export class BillsView {
     this.charts = [];
     this.observer = null;
   }
+
+  /** The part of a period that is loaded: what its figures are worked out from. */
+  held(p) {
+    const first = this.data.firstDay();
+    return p.start < first && this.data.unloadedIn(p).length ? { ...p, start: first } : p;
+  }
+
+  /** Load the months the period on screen is short of, once each time it is chosen: after a failure the
+   *  card still says what it lacks, and choosing it again asks again. */
+  wantOlder() {
+    const p = this.periods().find((q) => q.start === this.sel), key = `${this.mode}|${this.sel}`;
+    const lacks = p ? this.data.unloadedIn(p) : [];
+    if (lacks.length && !this.asked.has(key) && this.onOlder?.(lacks, this.picked)) { this.asked.add(key); this.picked = false; }
+  }
+
+  /** Show a period the user chose. */
+  choose(start) { this.sel = start; this.picked = true; this.asked.delete(`${this.mode}|${start}`); this.render(); }
 
   periods() {
     const first = this.data.firstDay(), last = todayKey();
@@ -282,7 +309,7 @@ export class BillsView {
     for (const [m, lab] of MODES) {
       const b = el('button', `mode${m === this.mode ? ' active' : ''}`, lab);
       b.type = 'button';
-      b.addEventListener('click', () => { this.mode = m; this.sel = null; this.render(); });
+      b.addEventListener('click', () => { this.mode = m; this.picked = true; this.asked.clear(); this.sel = null; this.render(); });
       modes.append(b);
     }
     row.append(modes);
@@ -302,8 +329,8 @@ export class BillsView {
     next.disabled = idx === list.length - 1;
     prev.setAttribute('aria-label', 'Previous period');
     next.setAttribute('aria-label', 'Next period');
-    prev.addEventListener('click', () => { this.sel = list[idx - 1].start; this.render(); });
-    next.addEventListener('click', () => { this.sel = list[idx + 1].start; this.render(); });
+    prev.addEventListener('click', () => this.choose(list[idx - 1].start));
+    next.addEventListener('click', () => this.choose(list[idx + 1].start));
     const select = el('select');
     select.setAttribute('aria-label', 'Period');
     list.forEach((q, i) => {
@@ -312,7 +339,7 @@ export class BillsView {
       if (i === idx) o.selected = true;
       select.append(o);
     });
-    select.addEventListener('change', () => { this.sel = select.value; this.render(); });
+    select.addEventListener('change', () => this.choose(select.value));
     stepper.append(prev, select, next);
     row.append(stepper);
 
@@ -367,13 +394,16 @@ export class BillsView {
 
     const d = this.data;
     const sum = (q) => q && summarise(q, d.impDays, d.impCover, d.expDays, d.expCover, this.vat, this.billOpts);
-    const s = sum(p), sp = sum(previousOf(list, p)), sy = sum(lastYearOf(list, p));
+    // a period with months not loaded is never one to compare with
+    const whole = (q) => (q && !d.unloadedIn(q).length ? q : null);
+    const here = this.held(p), prev1 = whole(previousOf(list, p)), year1 = whole(lastYearOf(list, p));
+    const s = sum(here), sp = sum(prev1), sy = sum(year1);
     // each bill with its credits off, so the figures compared are the ones each bill's own card shows
     const net = (q, x) => x && { ...x, net: afterCredits(x.bill.total, d.creditsIn?.(q.start, q.end)) };
-    const now = net(p, s);
-    const card = this.card(p, now, net(previousOf(list, p), sp), net(lastYearOf(list, p), sy));
+    const now = net(here, s);
+    const card = this.card(p, now, net(prev1, sp), net(year1, sy));
     this.root.append(card);
-    this.root.append(this.days(p));
+    this.root.append(this.days(here));
 
     stripLabel.textContent = `Bill — ${periodLabel(p, this.mode)} | ${pounds(now.net)}${s.finished ? '' : ' so far'}`;
     showBill.addEventListener('click', () => card.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -382,6 +412,7 @@ export class BillsView {
       strip.hidden = e.isIntersecting || e.boundingClientRect.top > 0;
     }, { rootMargin: `-${topBarHeight() + head.offsetHeight}px 0px 0px 0px` });
     this.stripObserver.observe(card);
+    this.wantOlder();
   }
 
   /** The supplier whose billing rule the bills use: the electricity supplier now. */
@@ -500,7 +531,8 @@ export class BillsView {
     const card = el('section', 'bill-card');
     card.append(el('h2', null, periodLabel(p, this.mode)));
     const big = el('div', 'bill-total');
-    const cr = this.data.creditsIn?.(p.start, p.end);
+    const lacks = this.data.unloadedIn(p), here = this.held(p);
+    const cr = this.data.creditsIn?.(here.start, here.end);
     big.append(el('span', 'amount', pounds(s.net)), el('span', 'muted', ` ${totalLabel(Boolean(s.exportKwh), cr)}`));
     card.append(big);
     const cmp = el('div', 'bill-cmp');
@@ -509,7 +541,8 @@ export class BillsView {
       const dv = s.net - o.net;
       cmp.append(el('span', dv > 0 ? 'up' : 'down', `${dv > 0 ? '▲' : '▼'} ${pounds(Math.abs(dv))} vs ${lab}`));
     };
-    if (s.finished) {
+    if (lacks.length) cmp.append(el('span', 'warn', notLoadedText(lacks)));
+    else if (s.finished) {
       delta(sp, 'previous');
       delta(sy, 'last year');
     } else {
@@ -568,7 +601,7 @@ export class BillsView {
     card.append(t);
 
     const notes = el('ul', 'bill-notes');
-    const who = this.data.supplierIn?.(p.start, p.end) || 'Octopus';
+    const who = this.data.supplierIn?.(here.start, here.end) || 'Octopus';
     for (const n of cardNotes(s, who)) notes.append(el('li', n.cls, n.text));
     if (cr) for (const n of creditNotes(cr)) notes.append(el('li', n.cls, n.text));
     notes.append(el('li', 'muted', vatNote(this.data.info.vat, who)));

@@ -607,6 +607,21 @@ export class AccountData {
     if (withReadings.length) this.floor = withReadings.at(-1).start;
   }
 
+  /** The months of a period not loaded, newest first: [] when it is all here, when Octopus has nothing
+   *  older (the floor), or when what is left is before the electricity supply began. The page loads 13
+   *  months, so from February the year before starts a month short (Jan 2027). */
+  unloadedIn({ start }, today = todayKey()) {
+    if (this.floor) return [];
+    const froms = [this.info.import, this.info.export].filter(Boolean).map((m) => m.from);
+    const supply = froms.length && froms.every(Boolean) ? froms.sort()[0] : null;
+    const first = this.shownMonths(today).at(-1)?.start ?? addDays(today, 1), out = [];
+    for (let n = 1; ; n++) {
+      const m = monthsToLoad(n, today).at(-1);
+      if (m.end <= start || (supply && m.end <= supply)) return out;
+      if (m.start < first) out.push(m);
+    }
+  }
+
   firstDay() {
     return this.shownMonths().at(-1)?.start || todayKey();
   }
