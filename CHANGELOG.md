@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2027.1.1] — 2027-01-01
+
 - **Fixed: last year was missing its first months.** EMT-Lite starts with 13 months, so from February a year no longer
   reached back to its January: its total was short, and the card said your supplier had no readings for those days.
   Opening a year, quarter or bill now loads any months it is missing. Until they arrive, the card says which aren't
@@ -267,7 +269,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2027.1.0...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2027.1.1...dev
+[2027.1.1]: https://github.com/RGx01/EMT-lite/releases/tag/v2027.1.1
 [2027.1.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2027.1.0
 [2026.12.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.12
 [2026.12.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.11
