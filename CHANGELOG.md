@@ -11,6 +11,8 @@ can be explained.
 
 ## [Unreleased]
 
+## [2027.1.0] — 2027-01-01
+
 - **Fixed: credits not on a statement yet were counted in the wrong year.** From 1 January, credits dated in December
   that your supplier hadn't put on a statement yet came off 2027, so **Year**, **Quarter** and **Month** showed
   2026 costing more than it did. A credit now counts in the month and year it is dated in, as in EMT, and stays on the bill
@@ -260,7 +262,8 @@ The first public version.
 - **A heatmap** of net use by the half-hour, with every half-hour Octopus has no reading for hatched.
 - **EMT:** the header and footer say where to get EMT for Home Assistant.
 
-[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2026.12.12...dev
+[Unreleased]: https://github.com/RGx01/EMT-lite/compare/v2027.1.0...dev
+[2027.1.0]: https://github.com/RGx01/EMT-lite/releases/tag/v2027.1.0
 [2026.12.12]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.12
 [2026.12.11]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/RGx01/EMT-lite/releases/tag/v2026.12.10
