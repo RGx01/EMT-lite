@@ -128,7 +128,7 @@ function spreadOverClockChange(imp, k, rate) {
 /**
  * Summarise [period.start, period.end). `imp` / `exp` are byDay() maps (exp may be null);
  * `impCover` / `expCover` as slotState's `cover`. `opts`:
- *   standingRate(dayKey)  the tariff's daily standing charge ex VAT, pence, or null
+ *   standingRates(dayKey)  what the tariff's daily standing charge can be, ex VAT, pence, the likelier first
  *   offWindowOn(dayKey)   the tariff's fixed off-peak window (slot → bool), or null
  *   agileImport(ms), agileExport(ms)   whether the import / export agreement at that instant is
  *                         Agile (Agile Outgoing): its statement prices each half-hour at its kWh
@@ -239,15 +239,15 @@ export function summarise(period, imp, impCover, exp = null, expCover = null, va
   if (!s.split) s.unsplitSlots = 0;        // not a split tariff: nothing is waiting for one
   // The standing charge is a DAILY charge; Octopus spreads it over the half-hours, rounding each
   // share (1.04p of a 50.05p day). A finished day with only some half-hours carrying it is scaled
-  // to the whole day; a day within rounding of the tariff's daily rate is that rate, and so is a
+  // to the whole day; a day within rounding of a daily rate of its tariff is that rate, and so is a
   // day of a stretch Octopus spread evenly over a clock change (spreadOverClockChange). A real
   // price change (far from the tariff's current figure) keeps the half-hours' sum.
   for (const [k, sd] of Object.entries(s.standingDays)) {
     const all = halfHoursOf(k);
     if (k < today && sd.n > 0 && sd.n < all) sd.exc = sd.exc * all / sd.n;
-    const rate = Number(opts.standingRate?.(k));
-    if (k < today && rate > 0 && (Math.abs(sd.exc - rate) <= all * 0.005 + 1e-9
-      || spreadOverClockChange(imp, k, rate))) sd.exc = rate;
+    const rate = k < today ? (opts.standingRates?.(k) || []).find((r) => Math.abs(sd.exc - r) <= all * 0.005 + 1e-9
+      || spreadOverClockChange(imp, k, r)) : null;
+    if (rate != null) sd.exc = rate;
     s.standing += sd.exc * (1 + sd.vat);
   }
   s.total = s.energy + s.standing;

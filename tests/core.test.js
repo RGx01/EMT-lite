@@ -930,27 +930,27 @@ describe('the standing charge: the tariff’s daily rate', () => {
   const day = (n, per) => byDay(Array.from({ length: n }, (_, s) => ({ start: t(s), kwh: 0.1, costExc: 0.5, standingExc: per, offPeak: null, split: null })));
 
   it('a day whose half-hours sum to within rounding of the tariff’s rate is that rate', () => {
-    const s = summarise(period, day(48, 1.04), cover, null, null, () => 0, { standingRate: () => 50.05 });
+    const s = summarise(period, day(48, 1.04), cover, null, null, () => 0, { standingRates: () => [50.05] });
     expect(s.standingDays[k].exc).toBeCloseTo(50.05);
     expect(s.bill.standing).toEqual([{ days: 1, rateExc: 50.05, exc: 50 }]);
   });
   it('(guard) a real price change is kept: half-hours far from the tariff’s current rate', () => {
-    const s = summarise(period, day(48, 0.95), cover, null, null, () => 0, { standingRate: () => 50.05 });
+    const s = summarise(period, day(48, 0.95), cover, null, null, () => 0, { standingRates: () => [50.05] });
     expect(s.standingDays[k].exc).toBeCloseTo(45.6);
   });
   it('a finished day with standing on only some half-hours is scaled to the whole day', () => {
     const s = summarise(period, day(24, 1.04), cover, null, null, () => 0, {});
     expect(s.standingDays[k].exc).toBeCloseTo(49.92);
-    const t2 = summarise(period, day(24, 1.04), cover, null, null, () => 0, { standingRate: () => 50.05 });
+    const t2 = summarise(period, day(24, 1.04), cover, null, null, () => 0, { standingRates: () => [50.05] });
     expect(t2.standingDays[k].exc).toBeCloseTo(50.05);
   });
   it('(guard) today is not scaled: its half-hours have not all happened', () => {
     const now = { ...cover, now: midnight(k) + 24 * HALF_HOUR + 60000, last: midnight(k) + 23 * HALF_HOUR };
-    const s = summarise(period, day(24, 1.04), now, null, null, () => 0, { standingRate: () => 50.05 });
+    const s = summarise(period, day(24, 1.04), now, null, null, () => 0, { standingRates: () => [50.05] });
     expect(s.standingDays[k].exc).toBeCloseTo(24.96);
   });
   it('the inc-VAT standing charge follows the corrected days', () => {
-    const s = summarise(period, day(48, 1.04), cover, null, null, () => 0.05, { standingRate: () => 50.05 });
+    const s = summarise(period, day(48, 1.04), cover, null, null, () => 0.05, { standingRates: () => [50.05] });
     expect(s.standing).toBeCloseTo(50.05 * 1.05);
   });
 });
@@ -1356,7 +1356,7 @@ describe('standing charge spread over a clock change', () => {
   };
   const cover = { from: '2026-01-01', last: midnight('2026-11-03'), now: midnight('2026-11-20') };
   const period = { start: '2026-10-22', end: '2026-11-03' };
-  const opts = (rate) => ({ standingRate: () => rate });
+  const opts = (rate) => ({ standingRates: () => [rate] });
   it('each day of the stretch is the daily rate: one standing line', () => {
     const imp = byDay([...ivs('2026-10-22', '2026-10-25', RATE / 48), ...ivs('2026-10-25', '2026-11-01', 7 * RATE / 338),
       ...ivs('2026-11-01', '2026-11-03', RATE / 48)]);
@@ -1836,6 +1836,34 @@ describe('credits on the bill (design \u00a75.6)', () => {
     expect(now.groups[0].heading).toBe('Credits not on a statement yet');
   });
 
+  // 1 Jan 2027: December's credits, on no statement yet, were counted in the new year
+  const bills = [{ start: '2026-10-03', end: '2026-11-03' }, { start: '2026-11-03', end: '2026-12-03' }, { start: '2026-12-03', end: '2027-01-03' }, { start: '2027-01-03', end: '2027-02-03' }];
+  const inYear = (credits, y, today, sts = statements) => creditsFor({ credits, statements: sts }, `${y}-01-01`, `${y + 1}-01-01`, today, undefined, bills).pence;
+
+  it('counts one not on a statement yet in the year it is dated in, after New Year too', () => {
+    const dec = [c('a', '2026-12-16', 79)];
+    expect([inYear(dec, 2026, '2026-12-31'), inYear(dec, 2026, '2027-01-01'), inYear(dec, 2027, '2027-01-01')]).toEqual([79, 79, 0]);
+  });
+
+  it('keeps it in the bill it is dated in until a later statement is held without it', () => {
+    const dec = [c('a', '2026-12-16', 79)];
+    const on = (b, today, sts) => creditsFor({ credits: dec, statements: sts }, b.start, b.end, today, undefined, bills).pence;
+    expect([on(bills[2], '2027-01-05', statements), on(bills[3], '2027-01-05', statements)]).toEqual([79, 0]);
+    // its own statement comes: there still, and named
+    const own = [...statements, st('s3', '2026-12-08', '2027-01-08')];
+    expect([on(bills[2], '2027-01-09', own), on(bills[3], '2027-01-09', own)]).toEqual([79, 0]);
+    // a statement issued after the bill ended, before the credit was made: it will be on the next
+    const late = [{ ...dec[0], made: '2027-01-10' }];
+    expect(creditsFor({ credits: late, statements: own }, '2027-01-03', '2027-02-03', '2027-01-12', undefined, bills).pence).toBe(79);
+  });
+
+  it('splits one statement\u2019s credits between two years by date, and keeps them all in its bill', () => {
+    const sts = [...statements, st('s3', '2026-12-08', '2027-01-08')];
+    const two = [c('a', '2026-12-30', 10, { statement: 's3' }), c('b', '2027-01-01', 20, { statement: 's3' }), c('d', '2027-01-07', 40, { statement: 's3' })];
+    expect([inYear(two, 2026, '2027-01-20', sts), inYear(two, 2027, '2027-01-20', sts)]).toEqual([10, 60]);
+    expect(creditsFor({ credits: two, statements: sts }, '2026-12-03', '2027-01-03', '2027-01-20', undefined, bills).pence).toBe(70);
+  });
+
   it('places by posted date, and says so, with no statement read', () => {
     const got = oct([c('a', '2026-10-20', 100), c('b', '2026-11-20', 100)], []);
     expect(got.pence).toBe(100);
@@ -1913,6 +1941,14 @@ describe('loading the credits', () => {
     expect(o.asked).toBe(4);
     expect(oct.creditsIn('2026-12-01', '2027-01-01', '2026-12-16')).toMatchObject({ pence: 100, points: { points: 800 }, failed: null });
     expect(oct.creditsIn('2026-11-01', '2026-12-01', '2026-12-16').points).toBe(null);   // held now, so not last month's
+  });
+
+  it('keeps a credit in the bill its statement is for, though nothing held is older', async () => {
+    const o = client({ credits: async () => [{ id: 'a', posted: '2026-11-05', made: '2026-11-05', title: 'Credit', reason: null, reversed: false, pence: 100, statement: 's' }],
+      statements: async () => [{ id: 's', issued: '2026-11-08', from: '2026-10-08', to: '2026-11-08', chargedFrom: null, chargedTo: null }] });
+    const d = new AccountData(o, { ...info('octopus', o), billing: { day: 3, anchor: '2026-12-03', months: 1, source: 'user' } });
+    await d.loadCredits('2026-10-01');
+    expect([d.creditsIn('2026-10-03', '2026-11-03', '2026-12-16').pence, d.creditsIn('2026-11-03', '2026-12-03', '2026-12-16').pence]).toEqual([100, 0]);
   });
 
   it('a refusal stops nothing: what was read stays, and the card says so', async () => {
@@ -2146,6 +2182,39 @@ describe('the real import rate', () => {
     expect(priceKinds({})).toEqual(['standard-unit-rates']);
     expect(agreementRates({ unitRate: 12, preVatUnitRate: 11 }, true)).toEqual([12]);
     expect(agreementRates({ unitRates: [{ value: 21, preVatValue: 20 }, { value: 21, preVatValue: 20 }] })).toEqual([20]);
+  });
+});
+
+describe('the standing charge of a day (design \u00a75.3)', () => {
+  const from = Date.parse('2026-04-01T00:00:00+01:00');
+  const acc = async (code, own, records) => {
+    const asked = [];
+    const d = new AccountData({ async publishedRates(p, t, a, b, kind) { asked.push(kind); return kind === 'standing-charges' ? records : []; } }, { number: 'A-0000ABC7', supplier: 'octopus', gas: null, export: null,
+      import: { mpan: '2600000000001', from: '2025-07-01', agreements: [{ validFrom: '2025-07-01T00:00:00+01:00', validTo: null, tariff: { productCode: code, tariffCode: `E-1R-${code}-B`, preVatStandingCharge: own } }] } });
+    await d.loadPrices('2026-01-01');
+    return { d, asked };
+  };
+  const records = [{ from, to: Infinity, exc: 60 }, { from: 0, to: from, exc: 50.05 }];
+
+  it('on a variable tariff is the one published for that day, not the agreement\u2019s, which is today\u2019s', async () => {
+    const { d, asked } = await acc('SOME-VAR-24-10-29', 60, records);
+    expect(asked).toEqual(['standard-unit-rates', 'standing-charges']);
+    expect([d.standingRates('2026-03-31')[0], d.standingRates('2026-04-01')[0]]).toEqual([50.05, 60]);
+    // 48 rounded shares of 1.04p: the bill has the 50.05p published, not their sum
+    const t0 = Date.parse('2026-01-12T00:00:00Z');
+    const day = byDay(Array.from({ length: 48 }, (_, i) => ({ start: t0 + i * 1800000, kwh: 0, costExc: 0, standingExc: 1.04 })));
+    const s = summarise({ start: '2026-01-12', end: '2026-01-13' }, day, { from: '2026-01-12', last: t0 + 47 * 1800000, now: t0 + 10 * 86400000 }, null, null, () => 0, { standingRates: (k) => d.standingRates(k) });
+    expect(s.standing).toBeCloseTo(50.05, 6);
+  });
+
+  it('on a fixed tariff is the agreement\u2019s first, as the published one is a new customer\u2019s', async () => {
+    expect((await acc('SOME-FIX-12M', 47.5, records)).d.standingRates('2026-05-01')).toEqual([47.5, 60]);
+  });
+
+  it('asks for Agile\u2019s too, whose half-hour prices come with the month', async () => {
+    const { d, asked } = await acc('AGILE-24-10-01', 60, records);
+    expect(asked).toEqual(['standing-charges']);
+    expect(d.standingRates('2026-03-31')[0]).toBe(50.05);
   });
 });
 
